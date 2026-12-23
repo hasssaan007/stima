@@ -1,0 +1,158 @@
+{
+  "checked": "2026-12-23",
+  "services": [
+    { "id": "vercel", "name": "Vercel", "category": "hosting", "pricingUrl": "https://vercel.com/docs/pricing", "checked": "2026-12-23",
+      "notes": "Rates are for the cheapest region (Washington D.C.). Function memory time and image optimisation are not modelled.",
+      "plans": [
+        { "id": "hobby", "name": "Hobby", "monthlyUsd": 0, "hardCap": true,
+          "included": { "edge_requests": 1000000, "fn_invocations": 1000000, "bandwidth_gb": 100, "cpu_hours": 4 }, "overage": {},
+          "notes": "No overage can be bought; Vercel can pause a Hobby project that goes over." },
+        { "id": "pro", "name": "Pro", "monthlyUsd": 20, "creditUsd": 20,
+          "included": { "bandwidth_gb": 50000 },
+          "flat": { "edge_requests": [ { "upTo": 1000000, "usd": 0 }, { "upTo": 10000000, "usd": 20 }, { "upTo": 50000000, "usd": 100 }, { "upTo": 150000000, "usd": 300 } ] },
+          "overage": { "edge_requests": 0.000002, "fn_invocations": 0.0000006, "cpu_hours": 0.128, "bandwidth_gb": 0.15 },
+          "notes": "One seat. $20 monthly usage credit. CDN requests use the flat-rate tiers." }
+      ] },
+    { "id": "netlify", "name": "Netlify", "category": "hosting", "pricingUrl": "https://www.netlify.com/pricing/", "checked": "2026-12-23",
+      "notes": "Credit-based plans: 20 credits per GB, 2 per 10,000 requests, 10 per compute GB-hour. Deploys (15 credits each) are not modelled.",
+      "plans": [
+        { "id": "free", "name": "Free", "monthlyUsd": 0, "hardCap": true, "included": { "credits": 300 }, "overage": {}, "notes": "Sites are paused when credits run out." },
+        { "id": "personal", "name": "Personal", "monthlyUsd": 9, "included": { "credits": 1000 }, "overage": { "credits": 0.01 } },
+        { "id": "pro", "name": "Pro", "monthlyUsd": 20, "included": { "credits": 3000 }, "overage": { "credits": 0.00667 } }
+      ] },
+    { "id": "cloudflare", "name": "Cloudflare", "category": "hosting", "pricingUrl": "https://developers.cloudflare.com/workers/platform/pricing/", "checked": "2026-12-23",
+      "notes": "Static assets are free. Free limits are daily (100,000 Worker requests a day); the monthly figure assumes even traffic.",
+      "plans": [
+        { "id": "free", "name": "Workers Free", "monthlyUsd": 0, "hardCap": true, "included": { "fn_invocations": 3000000, "reads": 150000000, "writes": 3000000, "storage_gb": 10 }, "overage": {} },
+        { "id": "paid", "name": "Workers Paid", "monthlyUsd": 5,
+          "included": { "fn_invocations": 10000000, "cpu_ms": 30000000, "reads": 25000000000, "writes": 50000000, "storage_gb": 10 },
+          "overage": { "fn_invocations": 0.0000003, "cpu_ms": 0.00000002, "reads": 0.000000001, "writes": 0.000001, "storage_gb": 0.0185 } }
+      ] },
+    { "id": "supabase", "name": "Supabase", "category": "database", "pricingUrl": "https://supabase.com/pricing", "checked": "2026-12-23",
+      "notes": "Pro has a spend cap that is on by default: with it on you are cut off at the allowance instead of billed. Figures here assume it is off. Extra projects add about $10 each for compute.",
+      "plans": [
+        { "id": "free", "name": "Free", "monthlyUsd": 0, "hardCap": true,
+          "included": { "mau": 50000, "db_gb": 0.5, "db_egress_gb": 5, "storage_gb": 1, "fn_invocations": 500000, "realtime_messages": 2000000 }, "overage": {},
+          "notes": "Paused after a week of inactivity; restricted after a grace period when over quota." },
+        { "id": "pro", "name": "Pro", "monthlyUsd": 25,
+          "included": { "mau": 100000, "db_gb": 8, "db_egress_gb": 250, "storage_gb": 100, "fn_invocations": 2000000, "realtime_messages": 5000000 },
+          "overage": { "mau": 0.00325, "db_gb": 0.125, "db_egress_gb": 0.09, "storage_gb": 0.0213, "fn_invocations": 0.000002, "realtime_messages": 0.0000025 } }
+      ] },
+    { "id": "firebase", "name": "Firebase", "category": "database", "pricingUrl": "https://firebase.google.com/pricing", "checked": "2026-12-23",
+      "notes": "Free quotas for reads, writes and hosting are daily; monthly figures assume even traffic. Function CPU and memory time are not modelled. Storage uses the legacy bucket rate.",
+      "plans": [
+        { "id": "spark", "name": "Spark", "monthlyUsd": 0, "hardCap": true,
+          "included": { "mau": 50000, "reads": 1500000, "writes": 600000, "fn_invocations": 0, "storage_gb": 5, "storage_egress_gb": 30, "bandwidth_gb": 10.8 }, "overage": {},
+          "notes": "Cloud Functions are not available on Spark." },
+        { "id": "blaze", "name": "Blaze", "monthlyUsd": 0,
+          "included": { "mau": 50000, "reads": 1500000, "writes": 600000, "fn_invocations": 2000000, "storage_gb": 5, "storage_egress_gb": 100, "bandwidth_gb": 10.8 },
+          "overage": { "mau": [ { "upTo": 100000, "usd": 0.0055 }, { "upTo": 1000000, "usd": 0.0046 }, { "upTo": 10000000, "usd": 0.0032 }, { "upTo": null, "usd": 0.0025 } ],
+            "reads": 0.0000003, "writes": 0.0000009, "fn_invocations": 0.0000004, "storage_gb": 0.026, "storage_egress_gb": 0.12, "bandwidth_gb": 0.15 } }
+      ] },
+    { "id": "neon", "name": "Neon", "category": "database", "pricingUrl": "https://neon.com/pricing", "checked": "2026-12-23",
+      "notes": "Compute is billed only while the database is awake. The estimate assumes a 0.25 CU instance that grows with traffic.",
+      "plans": [
+        { "id": "free", "name": "Free", "monthlyUsd": 0, "hardCap": true, "included": { "cu_hours": 100, "db_gb": 1, "db_egress_gb": 5 }, "overage": {} },
+        { "id": "launch", "name": "Launch", "monthlyUsd": 0, "included": { "db_egress_gb": 500 }, "overage": { "cu_hours": 0.106, "db_gb": 0.35, "db_egress_gb": 0.09 } }
+      ] },
+    { "id": "upstash-redis", "name": "Upstash Redis", "category": "cache", "pricingUrl": "https://upstash.com/pricing/redis", "checked": "2026-12-23",
+      "plans": [
+        { "id": "free", "name": "Free", "monthlyUsd": 0, "hardCap": true, "included": { "redis_commands": 500000 }, "overage": {} },
+        { "id": "payg", "name": "Pay as you go", "monthlyUsd": 0, "included": {}, "overage": { "redis_commands": 0.000002 } }
+      ] },
+    { "id": "clerk", "name": "Clerk", "category": "auth", "pricingUrl": "https://clerk.com/pricing", "checked": "2026-12-23",
+      "notes": "Clerk bills retained users (those who come back a day or more after signing up), so the real figure is lower than active users.",
+      "plans": [
+        { "id": "hobby", "name": "Hobby", "monthlyUsd": 0, "hardCap": true, "included": { "mau": 50000 }, "overage": {} },
+        { "id": "pro", "name": "Pro", "monthlyUsd": 25, "included": { "mau": 50000 },
+          "overage": { "mau": [ { "upTo": 100000, "usd": 0.02 }, { "upTo": 1000000, "usd": 0.018 }, { "upTo": 10000000, "usd": 0.015 }, { "upTo": null, "usd": 0.012 } ] } }
+      ] },
+    { "id": "expo-eas", "name": "Expo EAS", "category": "mobile", "pricingUrl": "https://expo.dev/pricing", "checked": "2026-12-23",
+      "notes": "Only EAS Update users are modelled. Builds are billed per build and do not grow with users.",
+      "plans": [
+        { "id": "free", "name": "Free", "monthlyUsd": 0, "hardCap": true, "included": { "update_mau": 1000 }, "overage": {} },
+        { "id": "starter", "name": "Starter", "monthlyUsd": 19, "included": { "update_mau": 3000 },
+          "overage": { "update_mau": [ { "upTo": 200000, "usd": 0.005 }, { "upTo": 500000, "usd": 0.00375 }, { "upTo": 1000000, "usd": 0.0034 }, { "upTo": 2000000, "usd": 0.003 }, { "upTo": null, "usd": 0.0024 } ] } },
+        { "id": "production", "name": "Production", "monthlyUsd": 199, "included": { "update_mau": 50000 },
+          "overage": { "update_mau": [ { "upTo": 200000, "usd": 0.005 }, { "upTo": 500000, "usd": 0.00375 }, { "upTo": 1000000, "usd": 0.0034 }, { "upTo": 2000000, "usd": 0.003 }, { "upTo": null, "usd": 0.0024 } ] } }
+      ] },
+    { "id": "openai", "name": "OpenAI", "category": "ai", "pricingUrl": "https://developers.openai.com/api/docs/pricing", "checked": "2026-12-23",
+      "defaultModel": "gpt-6.1-terra", "notes": "Standard tier, short-context rates. Caching, batch and image or audio models are not modelled.",
+      "models": [
+        { "id": "gpt-6.3-astra", "inUsd": 8, "outUsd": 40 }, { "id": "gpt-6.2-astra", "inUsd": 8, "outUsd": 40 }, { "id": "gpt-6-astra", "inUsd": 10, "outUsd": 50 },
+        { "id": "gpt-6.2-sol", "inUsd": 2, "outUsd": 10 }, { "id": "gpt-6.1-sol", "inUsd": 2, "outUsd": 10 }, { "id": "gpt-6-sol", "inUsd": 2, "outUsd": 10 },
+        { "id": "gpt-6.1-terra", "inUsd": 1, "outUsd": 5 }, { "id": "gpt-6-luna", "inUsd": 0.1, "outUsd": 0.5 },
+        { "id": "gpt-5.6-sol", "inUsd": 5, "outUsd": 30 }, { "id": "gpt-5.6-terra", "inUsd": 2, "outUsd": 12 }, { "id": "gpt-5.6-luna", "inUsd": 0.2, "outUsd": 1.2 },
+        { "id": "gpt-5.5", "inUsd": 5, "outUsd": 30 }, { "id": "gpt-5.5-pro", "inUsd": 30, "outUsd": 180 },
+        { "id": "gpt-5.4", "inUsd": 2.5, "outUsd": 15 }, { "id": "gpt-5.4-pro", "inUsd": 30, "outUsd": 180 }, { "id": "gpt-5.4-mini", "inUsd": 0.75, "outUsd": 4.5 }, { "id": "gpt-5.4-nano", "inUsd": 0.2, "outUsd": 1.25 },
+        { "id": "gpt-5.2", "inUsd": 1.75, "outUsd": 14 }, { "id": "gpt-5.2-pro", "inUsd": 21, "outUsd": 168 }, { "id": "gpt-5.1", "inUsd": 1.25, "outUsd": 10 },
+        { "id": "gpt-4.1", "inUsd": 2, "outUsd": 8 }, { "id": "gpt-4.1-mini", "inUsd": 0.4, "outUsd": 1.6 }, { "id": "gpt-4o", "inUsd": 2.5, "outUsd": 10 }, { "id": "gpt-4o-mini", "inUsd": 0.15, "outUsd": 0.6 }
+      ] },
+    { "id": "anthropic", "name": "Anthropic", "category": "ai", "pricingUrl": "https://platform.claude.com/docs/en/about-claude/pricing", "checked": "2026-12-23",
+      "defaultModel": "claude-sonnet-5-6", "notes": "Standard rates. Haiku 5.5 uses the rate for prompts up to 100,000 tokens. Caching and batch discounts are not modelled.",
+      "models": [
+        { "id": "claude-fable-5-2", "inUsd": 8, "outUsd": 40 }, { "id": "claude-opus-5-6", "inUsd": 4, "outUsd": 20 }, { "id": "claude-opus-5", "inUsd": 5, "outUsd": 25 },
+        { "id": "claude-opus-4-8", "inUsd": 5, "outUsd": 25 }, { "id": "claude-opus-4-7", "inUsd": 5, "outUsd": 25 }, { "id": "claude-opus-4-6", "inUsd": 5, "outUsd": 25 },
+        { "id": "claude-sonnet-5-6", "inUsd": 2, "outUsd": 10 }, { "id": "claude-sonnet-5", "inUsd": 2, "outUsd": 10 }, { "id": "claude-sonnet-4-6", "inUsd": 3, "outUsd": 15 },
+        { "id": "claude-haiku-5-5", "inUsd": 0.1, "outUsd": 0.5 }, { "id": "claude-haiku-4-5", "inUsd": 1, "outUsd": 5 }
+      ] },
+    { "id": "gemini", "name": "Google Gemini", "category": "ai", "pricingUrl": "https://ai.google.dev/gemini-api/docs/pricing", "checked": "2026-12-23",
+      "defaultModel": "gemini-3.8-flash", "notes": "Paid-tier rates. The pricing page lists a rise for gemini-3.8-flash and gemini-3.6-flash to $1.50 in and $7.50 out from 2027-01-01; this file holds the rate in force on the checked date.",
+      "models": [
+        { "id": "gemini-4-carbon", "inUsd": 4, "outUsd": 20 }, { "id": "gemini-4-neon", "inUsd": 3, "outUsd": 15 }, { "id": "gemini-helium", "inUsd": 1.5, "outUsd": 7.5 }, { "id": "gemini-4-hydrogen", "inUsd": 1.5, "outUsd": 7.5 },
+        { "id": "gemini-3.8-flash", "inUsd": 0.75, "outUsd": 3.75 }, { "id": "gemini-3.6-flash", "inUsd": 0.75, "outUsd": 3.75 }, { "id": "gemini-3.5-flash-lite", "inUsd": 0.3, "outUsd": 2.5 },
+        { "id": "gemini-3.1-pro-preview", "inUsd": 2, "outUsd": 12 }, { "id": "gemini-3-flash-preview", "inUsd": 0.5, "outUsd": 3 }, { "id": "gemini-2.5-flash-lite", "inUsd": 0.1, "outUsd": 0.4 }
+      ] },
+    { "id": "groq", "name": "Groq", "category": "ai", "pricingUrl": "https://console.groq.com/docs/models", "checked": "2026-12-23",
+      "defaultModel": "openai/gpt-oss-120b", "notes": "Several Groq models list no public price and are not in this file.",
+      "models": [
+        { "id": "openai/gpt-oss-120b", "inUsd": 0.33, "outUsd": 0.71 }, { "id": "openai/gpt-oss-20b", "inUsd": 0.17, "outUsd": 0.36 }, { "id": "qwen/qwen3.8-27b", "inUsd": 0.8, "outUsd": 4 }
+      ] },
+    { "id": "openrouter", "name": "OpenRouter", "category": "ai", "pricingUrl": "https://openrouter.ai/pricing", "checked": "2026-12-23",
+      "feeNote": "passes through each model's price plus a 5.5% fee on credit purchases" },
+    { "id": "elevenlabs", "name": "ElevenLabs", "category": "ai", "pricingUrl": "https://elevenlabs.io/pricing/api", "checked": "2026-12-23",
+      "feeNote": "about $0.04 to $0.08 per 1,000 characters of speech; not modelled per user" },
+    { "id": "replicate", "name": "Replicate", "category": "ai", "pricingUrl": "https://replicate.com/pricing", "checked": "2026-12-23",
+      "feeNote": "billed per second of GPU time, set per model; not modelled per user" },
+    { "id": "resend", "name": "Resend", "category": "email", "pricingUrl": "https://resend.com/pricing", "checked": "2026-12-23",
+      "notes": "The free plan is also limited to 100 emails a day.",
+      "plans": [
+        { "id": "free", "name": "Free", "monthlyUsd": 0, "hardCap": true, "included": { "emails": 3000 }, "overage": {} },
+        { "id": "pro-50k", "name": "Pro 50k", "monthlyUsd": 20, "included": { "emails": 50000 }, "overage": { "emails": 0.0009 } },
+        { "id": "pro-100k", "name": "Pro 100k", "monthlyUsd": 35, "included": { "emails": 100000 }, "overage": { "emails": 0.0009 } },
+        { "id": "scale-200k", "name": "Scale 200k", "monthlyUsd": 160, "included": { "emails": 200000 }, "overage": { "emails": 0.0008 } },
+        { "id": "scale-500k", "name": "Scale 500k", "monthlyUsd": 350, "included": { "emails": 500000 }, "overage": { "emails": 0.0007 } },
+        { "id": "scale-1m", "name": "Scale 1M", "monthlyUsd": 650, "included": { "emails": 1000000 }, "overage": { "emails": 0.00065 } },
+        { "id": "scale-2.5m", "name": "Scale 2.5M", "monthlyUsd": 1150, "included": { "emails": 2500000 }, "overage": { "emails": 0.00046 } }
+      ] },
+    { "id": "sendgrid", "name": "SendGrid", "category": "email", "pricingUrl": "https://www.twilio.com/en-us/products/email-api/pricing", "checked": "2026-12-23",
+      "notes": "SendGrid shows volume prices only behind a slider. The figure is the published starting price, not a volume estimate. The free offer is a 60-day trial.",
+      "plans": [ { "id": "essentials", "name": "Essentials (starting price)", "monthlyUsd": 19.95, "included": { "emails": 0 }, "overage": {} } ] },
+    { "id": "postmark", "name": "Postmark", "category": "email", "pricingUrl": "https://postmarkapp.com/pricing", "checked": "2026-12-23",
+      "plans": [
+        { "id": "free", "name": "Free", "monthlyUsd": 0, "hardCap": true, "included": { "emails": 100 }, "overage": {} },
+        { "id": "basic", "name": "Basic", "monthlyUsd": 15, "included": { "emails": 10000 }, "overage": { "emails": 0.0018 } }
+      ] },
+    { "id": "twilio", "name": "Twilio SMS", "category": "sms", "pricingUrl": "https://www.twilio.com/en-us/sms/pricing/us", "checked": "2026-12-23",
+      "notes": "US outbound: $0.0083 per segment plus a carrier fee of about $0.0042. Other countries cost more. Verify adds $0.05 per successful check.",
+      "plans": [ { "id": "payg", "name": "Pay as you go", "monthlyUsd": 0, "included": {}, "overage": { "sms": 0.0125 } } ] },
+    { "id": "stripe", "name": "Stripe", "category": "payments", "pricingUrl": "https://stripe.com/pricing", "checked": "2026-12-23",
+      "feeNote": "2.9% + $0.30 per US card charge, taken from revenue (plus 1.5% international, 1% conversion, 0.7% Billing)" },
+    { "id": "google-maps", "name": "Google Maps", "category": "maps", "pricingUrl": "https://developers.google.com/maps/billing-and-pricing/pricing", "checked": "2026-12-23",
+      "notes": "Modelled as web dynamic map loads. Maps inside a native mobile app, Geocoding, Places and Routes are each priced separately and are not included.",
+      "plans": [ { "id": "payg", "name": "Pay as you go", "monthlyUsd": 0, "included": { "map_loads": 10000 },
+        "overage": { "map_loads": [ { "upTo": 100000, "usd": 0.007 }, { "upTo": 500000, "usd": 0.0056 }, { "upTo": 1000000, "usd": 0.0042 }, { "upTo": 5000000, "usd": 0.0021 }, { "upTo": null, "usd": 0.00053 } ] } } ] },
+    { "id": "mapbox", "name": "Mapbox", "category": "maps", "pricingUrl": "https://www.mapbox.com/pricing", "checked": "2026-12-23",
+      "notes": "Web map loads only. Mobile SDKs are billed per active user instead. Above 5 million loads the price is by quote.",
+      "plans": [ { "id": "payg", "name": "Pay as you go", "monthlyUsd": 0, "included": { "map_loads": 50000 },
+        "overage": { "map_loads": [ { "upTo": 100000, "usd": 0.005 }, { "upTo": 200000, "usd": 0.004 }, { "upTo": 1000000, "usd": 0.003 }, { "upTo": null, "usd": 0.0025 } ] } } ] },
+    { "id": "pinecone", "name": "Pinecone", "category": "search", "pricingUrl": "https://www.pinecone.io/pricing/", "checked": "2026-12-23",
+      "feeNote": "free Starter plan, then a $50 monthly minimum; billed in read and write units, not modelled per user" },
+    { "id": "algolia", "name": "Algolia", "category": "search", "pricingUrl": "https://www.algolia.com/pricing", "checked": "2026-12-23",
+      "notes": "Every keystroke of search-as-you-type counts as a request. Stored records are billed separately and not modelled.",
+      "plans": [
+        { "id": "free", "name": "Build", "monthlyUsd": 0, "hardCap": true, "included": { "searches": 10000 }, "overage": {} },
+        { "id": "grow", "name": "Grow", "monthlyUsd": 0, "included": { "searches": 10000 }, "overage": { "searches": 0.0005 } }
+      ] }
+  ]
+}
