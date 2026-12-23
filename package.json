@@ -1,15 +1,15 @@
 {
-  "name": "billshock",
+  "name": "vaglio",
   "version": "0.2.0",
-  "description": "Reads your app's code and tells you what it will cost to run at 100, 10,000 and 100,000 users, and where a stranger could run up your bill.",
+  "description": "Puts your app through the sieve: what it will cost to run as users grow, who can run up the bill, and what else is wrong. Writes a review you can share.",
   "license": "MIT",
   "type": "module",
-  "bin": { "billshock": "dist/src/cli.js" },
+  "bin": { "vaglio": "dist/src/cli.js" },
   "files": ["dist", "data", "README.md", "LICENSE"],
   "engines": { "node": ">=18" },
   "scripts": {
     "build": "tsc -p .",
-    "test": "tsc -p . && node --test dist/test/billshock.test.js"
+    "test": "tsc -p . && node --test dist/test/vaglio.test.js"
   },
   "devDependencies": { "typescript": "^5.6.0", "@types/node": "^22.0.0" }
 }

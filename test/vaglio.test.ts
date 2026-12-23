@@ -8,7 +8,7 @@ import { renderHtml } from '../src/html.js';
 import { pickPlan, planCost } from '../src/cost.js';
 
 function project(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), 'billshock-'));
+  const dir = mkdtempSync(join(tmpdir(), 'vaglio-'));
   for (const [rel, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, rel)), { recursive: true });
     writeFileSync(join(dir, rel), text);
