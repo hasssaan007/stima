@@ -9,22 +9,31 @@ It runs on your machine, needs no account and sends nothing anywhere.
 
 ```
 MONTHLY BILL  (typical use, US dollars)
-  active users             100           1,000          10,000         100,000
-  Vercel                    $0             $40            $120            $347
-  Supabase                  $0             $25             $25            $121
-  OpenAI                    $2             $18            $185          $1,850
-  TOTAL                     $2             $83            $330          $2,318
+  active users               100           1,000          10,000         100,000
+  Vercel                      $0             $40            $120            $347
+  Supabase                    $0              $0             $25             $26
+  OpenAI                      $2             $19            $189          $1,890
+  TOTAL                       $2             $59            $334          $2,264
+  light to heavy          $0-$29         $1-$353      $77-$3,251    $265-$30,766
+  - Vercel: Pro at 100,000 users, mostly requests
+  - Supabase: Pro at 100,000 users, mostly database size
+  - OpenAI: gpt-4o-mini at 100,000 users
 
 WHERE THE FREE PLANS RUN OUT
-  Supabase     at about 514 active users (file storage)
-  Vercel       at about 806 active users (requests)
+  Vercel        at about 806 active users (requests)
+  Supabase      at about 2,414 active users (database size)
 
 WHO CAN RUN UP YOUR BILL
   CRITICAL Paid AI call reachable without login
            app/api/chat/route.ts:5
-           This API route makes a chat completion. No login check and no limit were found on the way there.
+           This API route makes a chat completion. No login check and no limit were found on the way there. Priced on gpt-4o-mini with 1,500 tokens in and 800 out per call.
            Worst case about $25 an hour if one script calls it 10 times a second.
            Fix: Check the signed-in user at the top of this API route and return 401 when there is none, then add a per-user limit.
+
+  LOW      AI call has no output limit
+           app/api/chat/route.ts:5
+           No maximum output length is set, so one request can produce the longest answer the model allows.
+           Fix: Set a maximum output token count that fits the feature.
 ```
 
 ## Use
