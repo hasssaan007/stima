@@ -4,6 +4,9 @@ Reads your app's code and answers two questions before your users do:
 
 1. **What will this cost to run** at 100, 1,000, 10,000 and 100,000 users?
 2. **Who can run up the bill?** Which routes let a stranger, or any signed-up user, spend your money in a loop?
+3. **What else is wrong?** Leaked keys, open database tables, unsigned payment webhooks and other problems common in apps built quickly with AI tools.
+
+It prints the answer in the terminal and can write it as a formal review document (PDF or HTML) to hand to a client, a co-founder or an investor.
 
 It runs on your machine, needs no account and sends nothing anywhere.
 
@@ -44,7 +47,7 @@ npm install && npm run build
 node dist/src/cli.js path/to/your/app
 ```
 
-Options: `--users 500,5000` to pick the user counts, `--json` for machine output, `--md report.md` for a Markdown report, `--fail-on high` to exit 1 in CI when a finding of that level or worse exists.
+Options: `--report review.pdf` (or `review.html`) for the review document, `--users 500,5000` to pick the user counts, `--json` for machine output, `--md report.md` for a Markdown report, `--fail-on high` to exit 1 in CI when a finding of that level or worse exists.
 
 ## What it finds
 
@@ -57,8 +60,17 @@ Options: `--users 500,5000` to pick the user counts, `--json` for machine output
 | A paid call that checks the user but has no rate limit or quota | medium |
 | A request that chooses which AI model runs | medium |
 | An AI call with no output limit | low |
+| An API key, private key or Supabase service role key written into source | critical |
+| An admin database key used in code that runs on the device | critical |
+| A payment webhook with no signature check; Firebase rules that let anyone write | critical |
+| Supabase tables with no row level security; a write policy whose condition is `true` | high |
+| A secrets file git would commit; a default secret built into the code; SQL built by joining text | high |
+| A public route that writes with admin database rights; a leftover test route | medium |
+| Raw HTML with no sanitiser, fixed local addresses, no tests, no lock file | low |
 
 Each paid-call finding carries a worst-case hourly figure: the price of one call, times ten calls a second.
+
+The PDF is printed through Chrome or Edge if one is installed; without one you get the HTML, which prints to PDF from any browser.
 
 It follows the functions a route actually calls, so a login check inside a shared helper counts, and a helper file that only happens to contain one does not.
 

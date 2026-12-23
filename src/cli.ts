@@ -3,9 +3,14 @@ import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { spawnSync } from 'node:child_process';
+import { basename } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { renderHtml } from './html.js';
 import { PROFILES, estimate, freeTierCliff, type Intensity, type Profile } from './cost.js';
 import { detect } from './detect.js';
 import { findExposure } from './exposure.js';
+import { findSystemIssues } from './health.js';
 import { scan, stripJsonComments } from './files.js';
 import { renderMarkdown, renderTerminal, type Report } from './report.js';
 import type { Service, Severity } from './types.js';
@@ -17,6 +22,8 @@ Usage:  billshock [folder] [options]
 Options:
   --users 100,1000,10000   user counts to estimate (default 100,1000,10000,100000)
   --json                   print the full result as JSON
+  --report <file>          write a formal review document; the file name decides the
+                           format: review.pdf or review.html
   --md <file>              also write a Markdown report
   --fail-on <level>        exit 1 when a finding of this level or worse exists
                            (critical, high, medium, low)
@@ -26,6 +33,37 @@ Options:
 Config: put billshock.config.json in the folder to change the assumptions, for example
   { "profile": { "aiCalls": 10 }, "plans": { "supabase": "pro" }, "models": { "openai": "gpt-6-luna" } }
 `;
+
+const LEVELS: Severity[] = ['critical', 'high', 'medium', 'low'];
+const VERSION = '0.2.0';
+
+/** A Chromium-based browser that can print a page to PDF, if one is installed. */
+function findBrowser(): string | null {
+  const env = process.env.BILLSHOCK_BROWSER;
+  if (env && existsSync(env)) return env;
+  const pf = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter((x): x is string => !!x);
+  const fixed = [
+    ...pf.flatMap((d) => [join(d, 'Google/Chrome/Application/chrome.exe'), join(d, 'Microsoft/Edge/Application/msedge.exe')]),
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+    '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/microsoft-edge', '/snap/bin/chromium',
+  ];
+  return fixed.find((p) => existsSync(p)) ?? null;
+}
+
+/** Writes the review as HTML, or as PDF when the name ends in .pdf. Returns a message for the user. */
+export function writeReport(report: Report, dir: string, target: string): string {
+  let name = basename(dir);
+  try { name = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name || name; } catch { /* folder name is fine */ }
+  const html = renderHtml(report, name, VERSION);
+  const out = resolve(target);
+  if (!/\.pdf$/i.test(out)) { writeFileSync(out, html); return `Review written to ${out}`; }
+  const htmlPath = out.replace(/\.pdf$/i, '.html');
+  writeFileSync(htmlPath, html);
+  const browser = findBrowser();
+  if (!browser) return `No Chrome or Edge was found to make the PDF. The review is at ${htmlPath}: open it and print to PDF.`;
+  spawnSync(browser, ['--headless=new', '--disable-gpu', '--no-pdf-header-footer', `--print-to-pdf=${out}`, pathToFileURL(htmlPath).href], { timeout: 90000, stdio: 'ignore' });
+  return existsSync(out) && statSync(out).size > 1000 ? `Review written to ${out}` : `The browser did not produce a PDF. The review is at ${htmlPath}: open it and print to PDF.`;
+}
 
 export interface Config {
   users?: number[];
@@ -64,7 +102,9 @@ export function analyse(dir: string, cfg: Config = {}): Report {
   return {
     dir, pricesChecked: catalog.checked, scales, costs, cliffs, warnings,
     services: det.services.map((d) => ({ detected: d, service: catalog.services.find((x) => x.id === d.id) })),
-    findings: findExposure(s, det, catalog.services),
+    findings: [...findExposure(s, det, catalog.services), ...findSystemIssues(s, det)].sort((x, y) => LEVELS.indexOf(x.severity) - LEVELS.indexOf(y.severity)),
+    generated: ((d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date()),
+    filesRead: s.files.length,
     profile: { ...PROFILES.typical, ...cfg.profile },
   };
 }
@@ -73,7 +113,7 @@ function main(): void {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      users: { type: 'string' }, json: { type: 'boolean' }, md: { type: 'string' },
+      users: { type: 'string' }, json: { type: 'boolean' }, md: { type: 'string' }, report: { type: 'string' },
       'fail-on': { type: 'string' }, 'no-color': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     },
   });
@@ -94,14 +134,16 @@ function main(): void {
     if (list.some((n) => !Number.isFinite(n) || n <= 0)) { process.stderr.write('billshock: --users takes positive numbers, for example 100,1000\n'); process.exit(2); }
     cfg.users = list;
   }
-  const levels: Severity[] = ['critical', 'high', 'medium', 'low'];
+  const levels = LEVELS;
   const failOn = values['fail-on'] as Severity | undefined;
   if (failOn && !levels.includes(failOn)) { process.stderr.write(`billshock: --fail-on takes one of ${levels.join(', ')}\n`); process.exit(2); }
 
   const report = analyse(dir, cfg);
   if (values.md) writeFileSync(resolve(values.md), renderMarkdown(report));
+  const reportMsg = values.report ? writeReport(report, dir, values.report) : '';
   if (values.json) process.stdout.write(JSON.stringify(report, null, 2) + '\n');
   else process.stdout.write(renderTerminal(report, !values['no-color'] && process.stdout.isTTY === true && !process.env.NO_COLOR));
+  if (reportMsg) process.stderr.write(reportMsg + '\n');
   if (failOn && report.findings.some((f) => levels.indexOf(f.severity) <= levels.indexOf(failOn))) process.exit(1);
 }
 

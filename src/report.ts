@@ -12,6 +12,9 @@ export interface Report {
   costs: Record<'light' | 'typical' | 'heavy', ServiceCost[][]>;
   cliffs: { name: string; users: number; metric: string }[];
   findings: Finding[];
+  filesRead: number;
+  /** Date the report was produced, YYYY-MM-DD. */
+  generated: string;
   profile: Profile;
   warnings: string[];
 }
@@ -81,20 +84,26 @@ export function renderTerminal(r: Report, color: boolean): string {
     for (const c of r.cliffs) out.push(`  ${c.name.padEnd(w0)}at about ${p.bold(count(c.users))} active users (${metricName(c.metric)})`);
   }
 
-  head('WHO CAN RUN UP YOUR BILL');
-  if (!r.findings.length) out.push(p.green('  Nothing found.') + p.dim(' This is a pattern check, not proof that the app is safe.'));
   const tone: Record<Severity, (s: string) => string> = { critical: p.red, high: p.red, medium: p.yellow, low: p.dim };
-  for (const f of r.findings) {
+  const groups: [string, Finding[]][] = [
+    ['WHO CAN RUN UP YOUR BILL', r.findings.filter((f) => !f.area || f.area === 'bill')],
+    ['OTHER ISSUES IN THE APP', r.findings.filter((f) => f.area && f.area !== 'bill')],
+  ];
+  for (const [title, list] of groups) {
+  head(title);
+  if (!list.length) out.push(p.green('  Nothing found.') + p.dim(' This is a pattern check, not proof that the app is safe.'));
+  for (const f of list) {
     out.push(`  ${tone[f.severity](f.severity.toUpperCase().padEnd(9))}${p.bold(f.title)}`);
     out.push(`           ${p.cyan(`${f.file}:${f.line}`)}`);
     if (f.routes && f.routes.length > 1) {
       for (const x of f.routes.slice(1, 5)) out.push(`           ${p.cyan(x)}`);
-      if (f.routes.length > 5) out.push(p.dim(`           and ${f.routes.length - 5} more routes`));
+      if (f.routes.length > 5) out.push(p.dim(`           and ${f.routes.length - 5} more`));
     }
     out.push(`           ${f.detail}`);
     if (f.drainPerHourUsd && f.drainPerHourUsd >= 1) out.push(`           Worst case about ${p.bold(money(f.drainPerHourUsd))} an hour if one script calls it ${DRAIN_RPS} times a second.`);
     if (f.caveat) out.push(p.dim(`           Note: ${f.caveat}`));
     out.push(`           Fix: ${f.fix}`, '');
+  }
   }
 
   const left = r.services.filter((s) => s.service?.notes && (s.service.plans || s.service.models));
@@ -110,6 +119,7 @@ export function renderTerminal(r: Report, color: boolean): string {
   out.push(p.dim(`  ${hasAi ? `makes ${a.aiCalls} AI requests per visit (${count(a.tokensIn)} tokens in, ${count(a.tokensOut)} out), ` : ''}stores ${a.fileMbPerUser} MB of files and gets ${a.emails} emails a month.`));
   out.push(p.dim(`  Change any of these in billshock.config.json. Prices were read from each provider's page on ${r.pricesChecked}.`));
   out.push(p.dim('  Estimates are rough by nature: read them as an order of magnitude, not a quote.'));
+  out.push('', p.dim('  For a document you can share, add  --report review.pdf  (or review.html).'));
   return out.join('\n') + '\n';
 }
 
@@ -125,7 +135,7 @@ export function renderMarkdown(r: Report): string {
     for (const c of r.cliffs) o.push(`- **${c.name}**: about ${count(c.users)} active users (${metricName(c.metric)})`);
     o.push('');
   }
-  o.push('## Who can run up your bill', '');
+  o.push('## Issues found', '');
   if (!r.findings.length) o.push('Nothing found. This is a pattern check, not proof that the app is safe.');
   for (const f of r.findings) {
     o.push(`### ${f.severity.toUpperCase()}: ${f.title}`, '', `\`${f.file}:${f.line}\``, '');

@@ -57,8 +57,12 @@ export interface Detected {
 
 export type Severity = 'critical' | 'high' | 'medium' | 'low';
 
+export type Area = 'bill' | 'security' | 'data' | 'payments' | 'upkeep';
+
 export interface Finding {
   rule: string;
+  /** What the finding puts at risk. Absent means the bill. */
+  area?: Area;
   severity: Severity;
   title: string;
   file: string;

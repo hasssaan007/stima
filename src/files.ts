@@ -7,10 +7,10 @@ const SKIP_DIRS = new Set([
   'out', 'coverage', '.cache', 'vendor', 'Pods', 'android', 'ios', '.output', '.svelte-kit',
   '.nuxt', '__pycache__', '.venv', 'venv', 'target', '.wrangler', '.temp', '.idea', '.vscode',
 ]);
-const CODE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|vue|svelte|astro)$/;
+const CODE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|vue|svelte|astro|sql)$/;
 const CONFIG_NAMES = new Set([
   'package.json', 'vercel.json', 'netlify.toml', 'wrangler.toml', 'wrangler.json', 'wrangler.jsonc',
-  'firebase.json', 'config.toml', 'app.json', 'eas.json', 'tsconfig.json', 'jsconfig.json',
+  'firebase.json', 'firestore.rules', 'storage.rules', 'database.rules.json', 'config.toml', 'app.json', 'eas.json', 'tsconfig.json', 'jsconfig.json',
 ]);
 const MAX_BYTES = 512 * 1024;
 const MAX_FILES = 20000;

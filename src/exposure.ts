@@ -37,7 +37,7 @@ const FREE_PATH = /^[^'"`\s]*\/(auth|oauth|keys?|models|credits)\b(?![^'"`\s]*:g
 /** A person is identified. */
 const USER_AUTH = /\.auth\.getUser\s*\(|\.auth\.getClaims\s*\(|\.auth\.getSession\s*\(|getServerSession\s*\(|\bauth\s*\(\s*\)|currentUser\s*\(|verifyIdToken\s*\(|jwt\.verify\s*\(|jwtVerify\s*\(|\bgetToken\s*\(|verifyToken\s*\(|require(Auth|User|Session|Admin)\b|with(Auth|Session)\b|getAuth\s*\(|auth\.protect\s*\(|getKindeServerSession|validateRequest\s*\(|validateSession\s*\(|isAuthenticated|ctx\.(user|session)\b|context\.auth\b|request\.auth\b/i;
 /** Another machine is identified (scheduled job, webhook, API key). */
-const MACHINE_AUTH = /CRON_SECRET|timingSafeEqual|constructEvent(Async)?\s*\(|webhooks?\.verify|verifyWebhook|verifySignature|x-api-key|x-cron|x-webhook/i;
+const MACHINE_AUTH = /CRON_SECRET|timingSafeEqual|constructEvent(Async)?\s*\(|webhooks?\.verify|verifyWebhook|verifySignature|createHmac|x-api-key|x-cron|x-webhook|headers\.get\(\s*['"][^'"]*(secret|signature|verification|api-?key|token)[^'"]*['"]\s*\)|(?:env\.get\(\s*['"]|process\.env\.)\w*(CRON|PUSH|WEBHOOK|HOOK|INTERNAL|ADMIN|WORKER|SHARED|SIGNING)\w*_(SECRET|TOKEN|KEY)\b/i;
 const AUTH_WEAK = /headers\.get\(\s*['"]authorization['"]\s*\)|headers\.authorization|headers\[['"]authorization['"]\]/i;
 const RATE = /\b\w*(rate_?limit|throttle|quota|checkLimit|usageLimit|dailyLimit|limitReached|tooMany)\w*\s*\(|rate_?limit\w*\.\w+\s*\(|limiter\.\w+\s*\(|turnstile|recaptcha|hcaptcha|siteverify|deductCredits?|consumeCredits?|spendCredits?|remaining(Credits|Tokens|Requests)|credits?\s*(<=?|>=?|-=)|status\s*:\s*429|\b429\b\s*\)/i;
 const PUBLIC_PREFIX = /^(NEXT_PUBLIC_|EXPO_PUBLIC_|VITE_|REACT_APP_|NUXT_PUBLIC_|GATSBY_|PUBLIC_)/;
@@ -89,7 +89,7 @@ const an = (s: string) => (/^[aeiou]/i.test(s) || /^(SMS|AI)\b/.test(s) ? 'an' :
 
 export function findExposure(scan: Scan, det: Detection, catalog: Service[]): Finding[] {
   const findings: Finding[] = [];
-  const code = scan.files.filter((f) => !/\.(json|toml)$/.test(f.rel));
+  const code = scan.files.filter((f) => /\.(ts|tsx|js|jsx|mjs|cjs|vue|svelte|astro)$/.test(f.rel));
   const pkgRoots = scan.files.filter((f) => /(^|\/)package\.json$/.test(f.rel))
     .map((f) => f.rel.replace(/\/?package\.json$/, '')).sort((a, b) => b.length - a.length);
   const rootOf = (rel: string) => pkgRoots.find((r) => r === '' || rel.startsWith(r + '/')) ?? '';
@@ -221,6 +221,34 @@ export function findExposure(scan: Scan, det: Detection, catalog: Service[]): Fi
     entries.add(f);
     const segs = reach(f);
     const hits = segs.flatMap(paidHits);
+    {
+      const code0 = segs.map((x) => x.text).join('\n').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
+      const who = USER_AUTH.test(code0) || MACHINE_AUTH.test(code0);
+      const person0 = USER_AUTH.test(code0);
+      const isWebhook = /webhook/i.test(f.rel);
+      if (isWebhook && !person0 && !MACHINE_AUTH.test(code0) && !/signature|hmac|svix|genuine|verif\w*\s*\(/i.test(code0)) {
+        const pay = /stripe|paddle|lemon|razorpay|paypal|revenuecat/i.test(code0);
+        findings.push({
+          rule: 'unsigned-webhook', area: 'payments', severity: pay ? 'critical' : 'high',
+          title: pay ? 'Payment webhook accepts unsigned events' : 'Webhook accepts unsigned events', file: f.rel, line: 1,
+          detail: `No signature or shared-secret check was found in this ${kind}. Anyone who knows the address can post a made-up event${pay ? ', for example a payment that never happened, and unlock paid features for free' : ''}.`,
+          fix: pay ? 'Verify the provider signature on the raw request body (for Stripe, stripe.webhooks.constructEvent) and reject anything that fails.' : 'Verify the sender signature or a shared secret before acting on the event.',
+        });
+      }
+      // Public by nature: sign-in flows, link callbacks, feeds. Flagging them would be noise.
+      const publicByDesign = /(^|\/|-)(login|logout|signin|signup|sign-in|sign-up|register|auth|oauth|callback|confirm|verify|reset|otp|magic|feed|rss|sitemap|public|track|unsubscribe|health|status)(\/|-|\.|$)/i.test(f.rel);
+      const admin = /SERVICE_ROLE|createAdminClient|supabaseAdmin|adminClient|admin\.firestore\s*\(|firebase-admin/.test(code0);
+      const write = /\.(insert|update|upsert|delete)\s*\(/.exec(f.text);
+      if (admin && write && !who && !isWebhook && !publicByDesign && !AUTH_WEAK.test(f.text) && !/\[(token|code|key|secret|invite|hash|slug)\]/i.test(f.rel)) {
+        findings.push({
+          rule: 'admin-write-without-login', area: 'data', severity: 'medium',
+          title: 'Public route writes to the database with full admin rights', file: f.rel, line: lineOf(f.text, write.index),
+          detail: 'These routes use an admin database client, which skips every row rule, and write data. No login or shared-secret check was found on the way there. That can be intended for a public form, but then every value must be validated, because nothing else stands between a stranger and the table.',
+          fix: 'For each route, either check the caller first or validate every field strictly and add a rate limit.',
+          site: 'admin-write',
+        });
+      }
+    }
     if (!hits.length) continue;
     const raw = segs.map((s) => s.text).join('\n');
     // Guards are looked for in code only: a comment that mentions a rate limit is not a rate limit.
@@ -338,6 +366,12 @@ export function findExposure(scan: Scan, det: Detection, catalog: Service[]): Fi
     if (entries.has(f) || /(^|\/)(supabase\/functions|functions|netlify|server|api|scripts?|tools|test|tests|__tests__|e2e)\//.test(f.rel) || /\.(test|spec|config)\.[jt]sx?$/.test(f.rel)) continue;
     const client = /^\s*['"]use client['"]/.test(f.text) || /dangerouslyAllowBrowser\s*:\s*true/.test(f.text) || isClientPkg(rootOf(f.rel));
     if (!client) continue;
+    const sr = /(?:process\.env|import\.meta\.env|Constants\.expoConfig\S*)\.\w*SERVICE_ROLE\w*/.exec(f.text);
+    if (sr) findings.push({
+      rule: 'service-role-in-client', area: 'data', severity: 'critical', title: 'Admin database key used in code that runs on the user\'s device', file: f.rel, line: lineOf(f.text, sr.index),
+      detail: 'The service role key skips every row rule. Code on the device can only use it if the key ships with the app, where anyone can extract it and take the whole database.',
+      fix: 'Use the public anon key on the device and move this work to a server route or edge function.',
+    });
     const hit = paidHits({ file: f, text: f.text, start: 0 })[0];
     if (!hit) continue;
     findings.push({
@@ -350,7 +384,7 @@ export function findExposure(scan: Scan, det: Detection, catalog: Service[]): Fi
   // One paid call reached from many routes is one problem: report it once and list the routes.
   const grouped = new Map<string, Finding>();
   for (const x of findings) {
-    const shared = x.site && x.site !== `${x.file}:${x.line}`;
+    const shared = x.site === 'admin-write' || (x.site && x.site !== `${x.file}:${x.line}`);
     const k = shared ? `${x.rule}|${x.title}|${x.site}` : `${x.rule}|${x.file}|${x.title}`;
     const prev = grouped.get(k);
     if (!prev) { grouped.set(k, { ...x, routes: [x.file] }); continue; }

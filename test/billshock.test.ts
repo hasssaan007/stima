@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { analyse, loadCatalog } from '../src/cli.js';
+import { renderHtml } from '../src/html.js';
 import { pickPlan, planCost } from '../src/cost.js';
 
 function project(files: Record<string, string>): string {
@@ -118,4 +119,43 @@ test('costs rise with users and the free plan limit is found', () => {
   for (let i = 1; i < totals.length; i++) assert.ok(totals[i] > totals[i - 1]);
   assert.ok(r.cliffs.some((c) => c.name === 'Vercel' && c.users > 100 && c.users < 100000));
   for (const k of [0, 1, 2, 3]) assert.ok(r.costs.light[k][0].usd! <= r.costs.heavy[k][0].usd!);
+});
+
+test('a key in source is reported with its value masked', () => {
+  const key = 'sk_live_' + 'a1B2c3D4e5F6g7H8i9J0';
+  const r = analyse(project({ 'package.json': pkg(['next']), 'lib/pay.ts': `export const k = '${key}';` }));
+  const f = r.findings.find((x) => x.rule === 'secret-in-source');
+  assert.equal(f?.severity, 'critical');
+  assert.ok(!JSON.stringify(r).includes(key));
+  assert.ok(!renderHtml(r, 'demo', '0').includes(key));
+});
+
+test('code that only mentions a key header is not a leaked key', () => {
+  const r = analyse(project({ 'package.json': pkg(['next']), 'lib/pem.ts': "export const strip = (p: string) => p.replace(/-----BEGIN PRIVATE KEY-----/, '');" }));
+  assert.equal(r.findings.filter((x) => x.rule === 'secret-in-source').length, 0);
+});
+
+test('tables without row level security are listed, and loops that enable it are trusted', () => {
+  const base = { 'package.json': pkg(['@supabase/supabase-js']) };
+  const open = analyse(project({ ...base, 'supabase/migrations/1.sql': 'create table public.notes (id int);\ncreate table orders (id int);\nalter table orders enable row level security;\ncreate table private.audit (id int);' }));
+  const f = open.findings.find((x) => x.rule === 'table-without-rls');
+  assert.match(f!.title, /"notes"/);
+  const looped = analyse(project({ ...base, 'supabase/migrations/1.sql': "create table public.notes (id int);\ndo $$ begin execute format('alter table public.%I enable row level security', 'notes'); end $$;" }));
+  assert.equal(looped.findings.filter((x) => x.rule === 'table-without-rls').length, 0);
+});
+
+test('a payment webhook with no signature check is critical, a verified one is clean', () => {
+  const body = "import Stripe from 'stripe';\nexport async function POST(req: Request) { const e = await req.json(); if (e.type === 'checkout.session.completed') await grant(e); return new Response('ok'); }\nasync function grant(e: any) {}";
+  const bad = analyse(project({ 'package.json': pkg(['next', 'stripe']), 'app/api/webhooks/stripe/route.ts': body }));
+  assert.equal(bad.findings.find((x) => x.rule === 'unsigned-webhook')?.severity, 'critical');
+  const good = analyse(project({ 'package.json': pkg(['next', 'stripe']), 'app/api/webhooks/stripe/route.ts': body.replace('const e = await req.json();', "const e = stripe.webhooks.constructEvent(await req.text(), req.headers.get('stripe-signature')!, process.env.WH!);") }));
+  assert.equal(good.findings.filter((x) => x.rule === 'unsigned-webhook').length, 0);
+});
+
+test('the review document carries every section and escapes what it prints', () => {
+  const r = analyse(project({ 'package.json': JSON.stringify({ name: '<b>x</b>', dependencies: { next: '1', openai: '1' } }), 'app/api/chat/route.ts': CHAT }));
+  const html = renderHtml(r, '<b>x</b>', '0.2.0');
+  for (const s of ['Summary', 'Services the system pays for', 'Estimated monthly bill', 'Who can run up the bill', 'Other issues in the system', 'Method, assumptions and limits']) assert.ok(html.includes(s), s);
+  assert.ok(!html.includes('<b>x</b>'));
+  assert.ok(html.includes('app/api/chat/route.ts:5'));
 });
