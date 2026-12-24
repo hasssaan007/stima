@@ -46,7 +46,7 @@ export function renderTerminal(r: Report, color: boolean): string {
   const p = paint(color);
   const out: string[] = [];
   const head = (s: string) => { out.push('', p.bold(s)); };
-  out.push(p.bold('vaglio') + p.dim(`  ${r.dir}`));
+  out.push(p.bold('stima') + p.dim(`  ${r.dir}`));
   for (const w of r.warnings) out.push(p.yellow(`! ${w}`));
 
   head('WHAT YOUR APP PAYS FOR');
@@ -117,14 +117,14 @@ export function renderTerminal(r: Report, color: boolean): string {
   out.push(p.dim(`  A typical user visits ${a.sessions} times a month, views ${a.pageViews} pages and makes ${a.apiCalls} backend calls per visit,`));
   const hasAi = r.services.some((s) => s.service?.models);
   out.push(p.dim(`  ${hasAi ? `makes ${a.aiCalls} AI requests per visit (${count(a.tokensIn)} tokens in, ${count(a.tokensOut)} out), ` : ''}stores ${a.fileMbPerUser} MB of files and gets ${a.emails} emails a month.`));
-  out.push(p.dim(`  Change any of these in vaglio.config.json. Prices were read from each provider's page on ${r.pricesChecked}.`));
+  out.push(p.dim(`  Change any of these in stima.config.json. Prices were read from each provider's page on ${r.pricesChecked}.`));
   out.push(p.dim('  Estimates are rough by nature: read them as an order of magnitude, not a quote.'));
   out.push('', p.dim('  For a document you can share, add  --report review.pdf  (or review.html).'));
   return out.join('\n') + '\n';
 }
 
 export function renderMarkdown(r: Report): string {
-  const o: string[] = ['# Vaglio report', '', `Prices checked ${r.pricesChecked}. Estimates are an order of magnitude, not a quote.`, ''];
+  const o: string[] = ['# Stima report', '', `Prices checked ${r.pricesChecked}. Estimates are an order of magnitude, not a quote.`, ''];
   o.push('## Monthly bill (typical use, USD)', '', `| Service | ${r.scales.map(count).join(' | ')} |`, `|---|${r.scales.map(() => '--:').join('|')}|`);
   const t = r.costs.typical;
   (t[0] ?? []).forEach((svc, i) => o.push(`| ${svc.name} | ${r.scales.map((_, k) => money(t[k][i].usd)).join(' | ')} |`));

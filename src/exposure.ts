@@ -260,7 +260,7 @@ export function findExposure(scan: Scan, det: Detection, catalog: Service[]): Fi
     const fnName = /supabase\/functions\/([^/]+)\//.exec(f.rel)?.[1];
     const mw = middlewareAuth.find((m) => rootOf(m.rel) === rootOf(f.rel));
     const linkToken = /\[(token|code|key|secret|invite|hash)\]/i.test(f.rel);
-    if (process.env.VAGLIO_DEBUG) process.stderr.write(`${f.rel}  segs=${segs.length} hits=${hits.map((h) => h.paid.kind).join(',')} person=${person} machine=${machine} weak=${weak} limited=${limited}\n`);
+    if (process.env.STIMA_DEBUG) process.stderr.write(`${f.rel}  segs=${segs.length} hits=${hits.map((h) => h.paid.kind).join(',')} person=${person} machine=${machine} weak=${weak} limited=${limited}\n`);
 
     for (const kindId of ['ai', 'sms', 'email'] as Kind[]) {
       const hit = hits.find((h) => h.paid.kind === kindId);

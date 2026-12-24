@@ -1,15 +1,15 @@
 {
-  "name": "vaglio",
-  "version": "0.2.0",
-  "description": "Puts your app through the sieve: what it will cost to run as users grow, who can run up the bill, and what else is wrong. Writes a review you can share.",
+  "name": "stima",
+  "version": "0.3.0",
+  "description": "An estimate and an appraisal of your app: what it will cost to run as users grow, who can run up the bill, and what else is wrong. Writes a review you can share.",
   "license": "MIT",
   "type": "module",
-  "bin": { "vaglio": "dist/src/cli.js" },
-  "files": ["dist", "data", "README.md", "LICENSE"],
+  "bin": { "stima": "dist/src/cli.js" },
+  "files": ["dist", "data", "assets", "README.md", "LICENSE"],
   "engines": { "node": ">=18" },
   "scripts": {
     "build": "tsc -p .",
-    "test": "tsc -p . && node --test dist/test/vaglio.test.js"
+    "test": "tsc -p . && node --test dist/test/stima.test.js"
   },
   "devDependencies": { "typescript": "^5.6.0", "@types/node": "^22.0.0" }
 }

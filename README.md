@@ -1,6 +1,6 @@
-# Vaglio
+# Stima
 
-*Passare al vaglio*: Italian for putting something through the sieve, to see what holds up.
+*Stima* is Italian for an estimate and for an appraisal. This tool gives you both.
 
 Reads your app's code and answers two questions before your users do:
 
@@ -44,7 +44,7 @@ WHO CAN RUN UP YOUR BILL
 ## Use
 
 ```
-git clone <this repo> && cd vaglio
+git clone <this repo> && cd stima
 npm install && npm run build
 node dist/src/cli.js path/to/your/app
 ```
@@ -80,7 +80,7 @@ It follows the functions a route actually calls, so a login check inside a share
 
 It finds the paid services from your dependencies, config files, environment variable **names** (values are never kept) and the provider URLs in your code. It then applies a usage model (visits, page views, backend calls, AI requests, emails per user) at three intensities and picks the cheapest plan that fits at each size.
 
-Every assumption can be changed in `vaglio.config.json`:
+Every assumption can be changed in `stima.config.json`:
 
 ```json
 {

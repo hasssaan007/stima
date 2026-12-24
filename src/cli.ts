@@ -15,9 +15,9 @@ import { scan, stripJsonComments } from './files.js';
 import { renderMarkdown, renderTerminal, type Report } from './report.js';
 import type { Service, Severity } from './types.js';
 
-const HELP = `vaglio - what will this app cost to run, and who can run up the bill?
+const HELP = `stima - what will this app cost to run, and who can run up the bill?
 
-Usage:  vaglio [folder] [options]
+Usage:  stima [folder] [options]
 
 Options:
   --users 100,1000,10000   user counts to estimate (default 100,1000,10000,100000)
@@ -30,16 +30,16 @@ Options:
   --no-color               plain text output
   -h, --help               show this help
 
-Config: put vaglio.config.json in the folder to change the assumptions, for example
+Config: put stima.config.json in the folder to change the assumptions, for example
   { "profile": { "aiCalls": 10 }, "plans": { "supabase": "pro" }, "models": { "openai": "gpt-6-luna" } }
 `;
 
 const LEVELS: Severity[] = ['critical', 'high', 'medium', 'low'];
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 
 /** A Chromium-based browser that can print a page to PDF, if one is installed. */
 function findBrowser(): string | null {
-  const env = process.env.VAGLIO_BROWSER;
+  const env = process.env.STIMA_BROWSER;
   if (env && existsSync(env)) return env;
   const pf = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter((x): x is string => !!x);
   const fixed = [
@@ -120,23 +120,23 @@ function main(): void {
   if (values.help) { process.stdout.write(HELP); return; }
   const dir = resolve(positionals[0] ?? '.');
   if (!existsSync(dir) || !statSync(dir).isDirectory()) {
-    process.stderr.write(`vaglio: ${dir} is not a folder\n`);
+    process.stderr.write(`stima: ${dir} is not a folder\n`);
     process.exit(2);
   }
   let cfg: Config = {};
-  const cfgPath = join(dir, 'vaglio.config.json');
+  const cfgPath = join(dir, 'stima.config.json');
   if (existsSync(cfgPath)) {
     try { cfg = JSON.parse(stripJsonComments(readFileSync(cfgPath, 'utf8'))); }
-    catch (e) { process.stderr.write(`vaglio: could not read vaglio.config.json: ${(e as Error).message}\n`); process.exit(2); }
+    catch (e) { process.stderr.write(`stima: could not read stima.config.json: ${(e as Error).message}\n`); process.exit(2); }
   }
   if (values.users) {
     const list = values.users.split(',').map((x) => Number(x.trim().replace(/_/g, '')));
-    if (list.some((n) => !Number.isFinite(n) || n <= 0)) { process.stderr.write('vaglio: --users takes positive numbers, for example 100,1000\n'); process.exit(2); }
+    if (list.some((n) => !Number.isFinite(n) || n <= 0)) { process.stderr.write('stima: --users takes positive numbers, for example 100,1000\n'); process.exit(2); }
     cfg.users = list;
   }
   const levels = LEVELS;
   const failOn = values['fail-on'] as Severity | undefined;
-  if (failOn && !levels.includes(failOn)) { process.stderr.write(`vaglio: --fail-on takes one of ${levels.join(', ')}\n`); process.exit(2); }
+  if (failOn && !levels.includes(failOn)) { process.stderr.write(`stima: --fail-on takes one of ${levels.join(', ')}\n`); process.exit(2); }
 
   const report = analyse(dir, cfg);
   if (values.md) writeFileSync(resolve(values.md), renderMarkdown(report));

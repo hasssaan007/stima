@@ -1,112 +1,126 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DRAIN_RPS } from './exposure.js';
 import { metricName, money, type Report } from './report.js';
 import type { Finding, Severity } from './types.js';
 
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const count = (n: number) => n.toLocaleString('en-US');
-const short = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${+(n / 1000).toFixed(n >= 1e4 ? 0 : 1)}k` : String(n));
 const sentence = (s: string) => { const t = s.trim(); return t ? t[0].toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.') : ''; };
+const LEVELS: Severity[] = ['critical', 'high', 'medium', 'low'];
 const LEVEL: Record<Severity, string> = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' };
-const AREA: Record<string, string> = { bill: 'Cost', security: 'Security', data: 'Data', payments: 'Payments', upkeep: 'Upkeep' };
 const USED_FOR: Record<string, string> = { hosting: 'Hosting', database: 'Database', auth: 'Sign-in', ai: 'AI models', email: 'Email', sms: 'Text messages', cache: 'Cache', payments: 'Payments', maps: 'Maps', search: 'Search', mobile: 'Mobile builds', other: 'Other' };
-/** Fixed categorical order for cost shares; the sixth slot is the neutral "other". */
-const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#b9bcc2'];
-const ON_SERIES = ['#fff', '#fff', '#fff', '#0b0b0b', '#0b0b0b', '#0b0b0b'];
-/** Status colours. Low is neutral on purpose: it is a note, not an alarm. */
-const STATUS: Record<Severity, string> = { critical: '#dc3c3d', high: '#f18a59', medium: '#fbb315', low: '#b9bcc2' };
+const BLUE = '#1E36C4';
+/** Status colours, always shown with the level written next to them. Low is neutral: a note, not an alarm. */
+const STATUS: Record<Severity, string> = { critical: '#D7261E', high: '#F0701A', medium: '#EDAA00', low: '#9AA0A8' };
+
+/** Embeds the two open-licence typefaces so the document looks the same on every machine. */
+function fontFaces(): string {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const face = (file: string, family: string, weight: string) => {
+    for (const dir of [join(here, '../../assets'), join(here, '../assets')]) {
+      const p = join(dir, file);
+      if (existsSync(p)) return `@font-face{font-family:'${family}';font-weight:${weight};font-display:block;src:url(data:font/woff2;base64,${readFileSync(p).toString('base64')}) format('woff2');}`;
+    }
+    return '';
+  };
+  return face('BricolageGrotesque.woff2', 'Bricolage Grotesque', '400 800') + face('InstrumentSans.woff2', 'Instrument Sans', '400 700');
+}
 
 const CSS = `
-@page { size: A4; margin: 15mm 15mm 17mm; @bottom-left { content: "Cost and risk review"; font: 9px 'Segoe UI', Arial, sans-serif; color: #666; } @bottom-right { content: counter(page) " / " counter(pages); font: 9px 'Segoe UI', Arial, sans-serif; color: #666; } }
+@page { size: A4; margin: 17mm 16mm 18mm; @bottom-left { content: "Cost and risk review"; font: 9px 'Instrument Sans', Arial, sans-serif; color: #555; } @bottom-right { content: counter(page); font: 600 9px 'Instrument Sans', Arial, sans-serif; color: #000; } }
+@page :first { margin: 0; @bottom-left { content: none; } @bottom-right { content: none; } }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
-body { font-family: 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #191919; font-size: 12.5px; line-height: 1.5; font-variant-numeric: tabular-nums; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-@media screen { body { background: #e9eaec; } .sheet { width: 794px; margin: 28px auto; padding: 52px 56px 60px; background: #fff; box-shadow: 0 2px 18px rgba(0,0,0,.12); } }
-h1 { font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -.6px; margin: 0; }
-.top { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; padding-bottom: 16px; border-bottom: 2px solid #191919; }
-.top .kind { font-size: 13px; color: #666; margin-bottom: 6px; }
-.top .when { text-align: right; font-size: 11.5px; color: #666; line-height: 1.55; white-space: nowrap; }
-.verdict { font-size: 19px; line-height: 1.35; font-weight: 600; letter-spacing: -.2px; margin: 20px 0 18px; max-width: 600px; }
-.tiles { display: grid; gap: 10px; }
-.tile { background: #f5f6f7; border-radius: 6px; padding: 12px 14px 13px; }
-.tile .k { font-size: 11.5px; color: #666; }
-.tile .v { font-size: 27px; font-weight: 700; letter-spacing: -.6px; line-height: 1.2; margin-top: 2px; }
-.tile .s { font-size: 11px; color: #666; }
-.tile.last { background: #191919; color: #fff; }
-.tile.last .k, .tile.last .s { color: #c9cbcf; }
-.duo { display: grid; grid-template-columns: 1.25fr 1fr; gap: 26px; margin-top: 22px; }
-h3.cap { font-size: 12.5px; font-weight: 600; margin: 0 0 8px; }
-.share { display: flex; gap: 2px; height: 30px; }
-.share i { display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 10.5px; font-weight: 600; min-width: 3px; overflow: hidden; white-space: nowrap; }
-.share i:first-child { border-radius: 4px 0 0 4px; } .share i:last-child { border-radius: 0 4px 4px 0; } .share i:only-child { border-radius: 4px; }
-.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 11px; color: #444; }
-.legend b { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
-.sev { display: grid; grid-template-columns: 62px 1fr 22px; gap: 5px 8px; align-items: center; font-size: 11.5px; }
-.sev .bar { height: 12px; background: #f0f1f2; border-radius: 3px; overflow: hidden; }
-.sev .bar i { display: block; height: 100%; border-radius: 3px; }
-.sev .n { font-weight: 700; text-align: right; }
-h2 { font-size: 19px; font-weight: 700; letter-spacing: -.3px; margin: 30px 0 4px; break-after: avoid; }
-h2 + .lead { color: #666; margin: 0 0 12px; }
-p { margin: 0 0 8px; }
+body { font-family: 'Instrument Sans', 'Segoe UI', Helvetica, Arial, sans-serif; color: #000; font-size: 12.5px; line-height: 1.5; font-variant-numeric: tabular-nums; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+.cover { width: 210mm; height: 297mm; background: ${BLUE}; color: #fff; padding: 17mm 16mm 15mm; display: flex; flex-direction: column; break-after: page; overflow: hidden; }
+.cover .row { display: flex; justify-content: space-between; font-size: 13px; color: #CBD3FF; }
+.cover h1 { font-family: 'Bricolage Grotesque', 'Segoe UI', Arial, sans-serif; font-weight: 700; font-size: 58px; line-height: 1; letter-spacing: -1.6px; margin: 30px 0 0; overflow-wrap: anywhere; }
+.ladder { margin-top: auto; }
+.ladder div { display: flex; align-items: baseline; gap: 14px; line-height: 1; border-top: 1px solid rgba(255,255,255,.28); padding: 12px 0 10px; }
+.ladder b { font-family: 'Bricolage Grotesque', 'Segoe UI', Arial, sans-serif; font-weight: 700; letter-spacing: -.03em; }
+.ladder span { font-size: 13px; color: #CBD3FF; }
+.cover .foot { margin-top: 22px; padding-top: 16px; border-top: 3px solid #fff; display: grid; grid-template-columns: 1fr 1fr; gap: 30px; font-size: 14px; line-height: 1.45; }
+.cover .foot .q { font-family: 'Bricolage Grotesque', 'Segoe UI', Arial, sans-serif; font-size: 21px; font-weight: 600; line-height: 1.25; letter-spacing: -.3px; }
+.cover .foot .s { color: #CBD3FF; font-size: 12px; }
+
+@media screen { body { background: #d9dbe0; } .cover, .body { margin: 24px auto; box-shadow: 0 2px 18px rgba(0,0,0,.16); } .body { width: 210mm; background: #fff; padding: 17mm 16mm 18mm; } }
+
+.sec { display: flow-root; padding-left: 154px; margin-top: 30px; }
+.sec > .rule { margin-left: -154px; border-top: 2px solid #000; height: 10px; break-after: avoid; }
+.sec > .rail { float: left; width: 128px; margin-left: -154px; }
+.sec:first-child { margin-top: 0; }
+.sec > .rail h2 { font-family: 'Bricolage Grotesque', 'Segoe UI', Arial, sans-serif; font-size: 18px; line-height: 1.12; font-weight: 700; letter-spacing: -.3px; margin: 0 0 8px; }
+.sec > .rail p { font-size: 11px; line-height: 1.4; color: #555; margin: 0 0 6px; }
+.sec > .main { min-width: 0; }
+p { margin: 0 0 9px; }
+.big { font-family: 'Bricolage Grotesque', 'Segoe UI', Arial, sans-serif; font-size: 20px; line-height: 1.3; font-weight: 500; letter-spacing: -.2px; margin: 0 0 14px; }
+h3 { font-size: 12.5px; font-weight: 700; margin: 20px 0 8px; break-after: avoid; }
 table { width: 100%; border-collapse: collapse; }
-th { text-align: left; font-size: 11px; font-weight: 600; color: #666; padding: 0 8px 6px 0; border-bottom: 1px solid #191919; }
-td { padding: 7px 8px 7px 0; border-bottom: 1px solid #e7e7e7; vertical-align: top; }
-th.r, td.r { text-align: right; padding-right: 0; padding-left: 8px; white-space: nowrap; }
+th { text-align: left; font-size: 11px; font-weight: 600; color: #555; padding: 0 10px 5px 0; border-bottom: 1px solid #000; vertical-align: bottom; }
+td { padding: 6px 10px 6px 0; border-bottom: 1px solid #DADDE2; vertical-align: top; }
+th.r, td.r { text-align: right; padding-right: 0; padding-left: 10px; white-space: nowrap; }
 tr { break-inside: avoid; }
-tr.total td { font-weight: 700; border-bottom: 1px solid #191919; border-top: 1px solid #191919; }
-tr.soft td { color: #666; font-size: 11.5px; }
-td .mini { display: block; height: 4px; background: #257de0; border-radius: 2px; margin-top: 5px; }
-.d { font-size: 11px; color: #555; line-height: 1.42; }
-.note { font-size: 11px; color: #666; margin: 8px 0 0; }
-.warn { background: #fff7e0; border-radius: 6px; padding: 9px 12px; font-size: 11.5px; margin-top: 16px; }
-.chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; white-space: nowrap; }
-.chip b { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
-.f { border: 1px solid #e1e3e6; border-left-width: 5px; border-radius: 4px; padding: 11px 14px 12px; margin-top: 10px; break-inside: avoid; }
-.f .fh { display: flex; gap: 14px; align-items: flex-start; justify-content: space-between; }
-.f .meta { display: flex; gap: 10px; align-items: center; font-size: 11px; color: #666; margin-bottom: 3px; }
-.f h4 { font-size: 14px; font-weight: 700; margin: 0; line-height: 1.3; }
-.f .cost { text-align: right; flex: none; }
-.f .cost b { display: block; font-size: 21px; letter-spacing: -.4px; line-height: 1.1; }
-.f .cost span { font-size: 10.5px; color: #666; }
-.f p { margin: 7px 0 0; }
-.f .fix { background: #f5f6f7; border-radius: 4px; padding: 7px 10px; margin-top: 9px; }
-.path { font: 11px Consolas, Menlo, 'Courier New', monospace; color: #333; word-break: break-all; }
-.clean { background: #eef8f0; border-radius: 6px; padding: 10px 14px; }
-ol.todo { list-style: none; padding: 0; margin: 0; counter-reset: n; }
-ol.todo li { counter-increment: n; display: grid; grid-template-columns: 26px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid #e7e7e7; break-inside: avoid; }
-ol.todo li::before { content: counter(n); width: 24px; height: 24px; border-radius: 50%; background: #191919; color: #fff; font-weight: 700; font-size: 11.5px; display: flex; align-items: center; justify-content: center; }
-.kv td:first-child { width: 150px; font-weight: 600; }
-svg text { font-family: 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+tr.total td { font-weight: 700; border-top: 1px solid #000; border-bottom: 3px double #000; }
+tr.soft td { color: #555; font-size: 11.5px; border-bottom: 0; }
+.d { font-size: 11px; color: #555; line-height: 1.4; overflow-wrap: anywhere; }
+.mark { display: inline-block; width: 10px; height: 10px; vertical-align: -1px; margin-right: 6px; }
+.levels td { padding: 8px 10px 8px 0; }
+.levels .n { font-family: 'Bricolage Grotesque', 'Segoe UI', Arial, sans-serif; font-size: 22px; font-weight: 700; line-height: 1; width: 40px; }
+.levels .l { width: 92px; font-weight: 600; white-space: nowrap; }
+.bars { display: grid; grid-template-columns: 132px 1fr 62px 40px; column-gap: 10px; row-gap: 7px; align-items: center; }
+.bars .t { background: #E9ECFB; height: 12px; }
+.bars .t i { display: block; height: 100%; background: ${BLUE}; border-radius: 0 4px 4px 0; }
+.bars .v { text-align: right; font-weight: 600; }
+.bars .p { text-align: right; color: #555; font-size: 11.5px; }
+.issue { display: grid; grid-template-columns: 92px 1fr; column-gap: 16px; padding: 13px 0 14px; border-bottom: 1px solid #DADDE2; break-inside: avoid; }
+.issue:first-of-type { padding-top: 2px; }
+.issue .who { font-size: 11.5px; line-height: 1.35; }
+.issue .who b { display: block; font-weight: 700; }
+.issue .who .id { color: #555; }
+.issue .who .cost { font-family: 'Bricolage Grotesque', 'Segoe UI', Arial, sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -.5px; line-height: 1; margin-top: 12px; }
+.issue .who .cap { font-size: 10.5px; color: #555; line-height: 1.3; margin-top: 3px; }
+.issue h4 { font-family: 'Bricolage Grotesque', 'Segoe UI', Arial, sans-serif; font-size: 15.5px; font-weight: 600; line-height: 1.25; letter-spacing: -.1px; margin: 0 0 4px; }
+.issue p { margin: 0 0 6px; }
+.issue p:last-child { margin: 0; }
+.path { font-size: 11px; color: #555; word-break: break-all; }
+.fix b { color: ${BLUE}; }
+.none { font-family: 'Bricolage Grotesque', 'Segoe UI', Arial, sans-serif; font-size: 16px; font-weight: 500; }
+ol.first { margin: 0; padding: 0; list-style: none; counter-reset: n; }
+ol.first li { counter-increment: n; display: grid; grid-template-columns: 30px 1fr; padding: 8px 0; border-bottom: 1px solid #DADDE2; break-inside: avoid; }
+ol.first li::before { content: counter(n); font-family: 'Bricolage Grotesque', 'Segoe UI', Arial, sans-serif; font-size: 19px; font-weight: 700; line-height: 1.1; color: ${BLUE}; }
+.kv td:first-child { width: 116px; font-weight: 600; }
+.gap { background: #FFF3D1; padding: 9px 12px; margin: 0 0 14px; font-size: 11.5px; }
+svg text { font-family: 'Instrument Sans', 'Segoe UI', Arial, sans-serif; }
 `;
 
-const chip = (s: Severity) => `<span class="chip"><b style="background:${STATUS[s]}"></b>${LEVEL[s]}</span>`;
+const mark = (s: Severity) => `<i class="mark" style="background:${STATUS[s]}"></i>`;
 
-function card(f: Finding, id: string): string {
+function issue(f: Finding, id: string): string {
   const where = [`${f.file}:${f.line}`, ...(f.routes ?? []).filter((x) => x !== f.file).slice(0, 5)];
-  const more = (f.routes?.length ?? 0) > 6 ? ` and ${f.routes!.length - 6} more` : '';
-  const drain = f.drainPerHourUsd && f.drainPerHourUsd >= 1 ? `<div class="cost"><b>${money(f.drainPerHourUsd)}</b><span>an hour, worst case</span></div>` : '';
-  return `<div class="f" style="border-left-color:${STATUS[f.severity]}"><div class="fh"><div><div class="meta">${chip(f.severity)}<span>${id}</span><span>${AREA[f.area ?? 'bill']}</span></div><h4>${esc(f.title)}</h4></div>${drain}</div>
-<p class="path">${where.map(esc).join('<br>')}${esc(more)}</p>
-<p>${esc(f.detail)}</p>
-${drain ? `<p class="d">Worst case assumes a single script calling it ${DRAIN_RPS} times a second.</p>` : ''}
-${f.caveat ? `<p class="d">Note: ${esc(f.caveat)}</p>` : ''}
-<p class="fix"><b>Fix.</b> ${esc(f.fix)}</p></div>`;
+  const more = (f.routes?.length ?? 0) > 6 ? `, and ${f.routes!.length - 6} more` : '';
+  const drain = f.drainPerHourUsd && f.drainPerHourUsd >= 1;
+  return `<div class="issue"><div class="who"><b>${mark(f.severity)}${LEVEL[f.severity]}</b><span class="id">${id}</span>${drain ? `<div class="cost">${money(f.drainPerHourUsd!)}</div><div class="cap">an hour if one script calls it ${DRAIN_RPS} times a second</div>` : ''}</div>
+<div><h4>${esc(f.title)}</h4><p class="path">${where.map(esc).join('<br>')}${esc(more)}</p><p>${esc(f.detail)}</p>${f.caveat ? `<p class="d">${esc(f.caveat)}</p>` : ''}<p class="fix"><b>Fix</b> ${esc(f.fix)}</p></div></div>`;
 }
 
 /** Log scale of active users with a marker where each free plan runs out. */
 function runway(r: Report): string {
-  const W = 682, L = 8, R = 8, axisY = 78;
+  const W = 520, L = 6, R = 6, axisY = 76;
   const lo = Math.min(r.scales[0], ...r.cliffs.map((c) => c.users)) * 0.8;
   const hi = Math.max(r.scales[r.scales.length - 1], ...r.cliffs.map((c) => c.users)) * 1.25;
   const x = (n: number) => L + ((Math.log10(n) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo))) * (W - L - R);
-  const ticks = r.scales.map((n) => `<line x1="${x(n)}" x2="${x(n)}" y1="${axisY}" y2="${axisY + 5}" stroke="#c2c2c2"/><text x="${x(n)}" y="${axisY + 18}" font-size="10.5" fill="#666" text-anchor="middle">${count(n)}</text>`).join('');
-  const rows = [14, 36, 58];
+  const ticks = r.scales.map((n) => `<line x1="${x(n)}" x2="${x(n)}" y1="${axisY}" y2="${axisY + 5}" stroke="#000"/><text x="${x(n)}" y="${axisY + 18}" font-size="10.5" fill="#555" text-anchor="middle">${count(n)}</text>`).join('');
+  const rows = [12, 32, 52];
   const marks = r.cliffs.slice(0, 6).map((c, i) => {
     const cx = x(c.users), y = rows[i % rows.length];
-    const anchor = cx > W * 0.72 ? 'end' : 'start';
-    const tx = anchor === 'end' ? cx - 8 : cx + 8;
-    return `<line x1="${cx}" x2="${cx}" y1="${y + 4}" y2="${axisY}" stroke="#191919" stroke-width="1"/><circle cx="${cx}" cy="${axisY}" r="5" fill="#191919" stroke="#fff" stroke-width="2"/><text x="${tx}" y="${y + 4}" font-size="11.5" fill="#191919" text-anchor="${anchor}"><tspan font-weight="700">${esc(c.name)}</tspan> ${count(c.users)} users, ${esc(metricName(c.metric))}</text>`;
+    const anchor = cx > W * 0.6 ? 'end' : 'start';
+    const tx = anchor === 'end' ? cx - 7 : cx + 7;
+    return `<line x1="${cx}" x2="${cx}" y1="${y - 8}" y2="${axisY}" stroke="${BLUE}" stroke-width="1.5"/><circle cx="${cx}" cy="${axisY}" r="4.5" fill="${BLUE}" stroke="#fff" stroke-width="2"/><text x="${tx}" y="${y}" font-size="11.5" fill="#000" text-anchor="${anchor}"><tspan font-weight="700">${esc(c.name)}</tspan> at ${count(c.users)} users (${esc(metricName(c.metric))})</text>`;
   }).join('');
-  return `<svg viewBox="0 0 ${W} 104" width="100%" role="img" aria-label="Active users at which each free plan runs out"><line x1="${L}" x2="${W - R}" y1="${axisY}" y2="${axisY}" stroke="#c2c2c2" stroke-width="2" stroke-linecap="round"/>${ticks}${marks}</svg>`;
+  return `<svg viewBox="0 0 ${W} 100" width="100%" role="img" aria-label="Active users at which each free plan runs out"><line x1="${L}" x2="${W - R}" y1="${axisY}" y2="${axisY}" stroke="#000" stroke-width="1"/>${ticks}${marks}</svg>`;
 }
 
 export function renderHtml(r: Report, projectName: string, version: string): string {
@@ -116,101 +130,93 @@ export function renderHtml(r: Report, projectName: string, version: string): str
   const last = r.scales.length - 1;
   const bill = r.findings.filter((f) => !f.area || f.area === 'bill');
   const system = r.findings.filter((f) => f.area && f.area !== 'bill');
-  const by = (lv: Severity) => r.findings.filter((f) => f.severity === lv).length;
+  const by = (lv: Severity) => r.findings.filter((f) => f.severity === lv);
   const priced = r.services.filter((s) => s.service?.plans || s.service?.models);
   const hasBill = priced.length > 0;
   const worst = bill.filter((f) => f.drainPerHourUsd).sort((a, b) => b.drainPerHourUsd! - a.drainPerHourUsd!)[0];
+  const serious = by('critical').length + by('high').length;
   const num = new Map<Finding, string>();
   bill.forEach((f, i) => num.set(f, `C${i + 1}`));
   system.forEach((f, i) => num.set(f, `S${i + 1}`));
-
-  // The one-sentence verdict at the top.
-  const serious = by('critical') + by('high');
-  const costPart = hasBill ? `About ${money(totals[Math.min(1, last)])} a month at ${count(r.scales[Math.min(1, last)])} users and ${money(totals[last])} at ${count(r.scales[last])}.` : 'No paid services were recognised, so there is no bill to estimate.';
-  const riskPart = !r.findings.length ? 'No issues found by these checks.'
-    : serious ? `${serious} serious ${serious === 1 ? 'issue' : 'issues'} to fix before real users arrive.`
-      : `${r.findings.length} ${r.findings.length === 1 ? 'issue' : 'issues'} to review, none serious.`;
-
-  // Where the money goes at the largest size.
   const ranked = [...(typical[last] ?? [])].filter((c) => (c.usd ?? 0) > 0).sort((a, b) => b.usd! - a.usd!);
-  const head = ranked.slice(0, 5);
-  const rest = ranked.slice(5).reduce((s, c) => s + c.usd!, 0);
-  const parts = [...head.map((c) => ({ name: c.name, usd: c.usd! })), ...(rest > 0 ? [{ name: 'Other', usd: rest }] : [])];
-  const colourOf = (i: number, name: string) => (name === 'Other' ? 5 : i);
-  const share = parts.length ? `<div class="share">${parts.map((p, i) => {
-    const pct = (p.usd / totals[last]) * 100, k = colourOf(i, p.name);
-    return `<i style="flex:${p.usd};background:${SERIES[k]};color:${ON_SERIES[k]}" title="${esc(p.name)}: ${money(p.usd)}">${pct >= 9 ? `${Math.round(pct)}%` : ''}</i>`;
-  }).join('')}</div><div class="legend">${parts.map((p, i) => `<span><b style="background:${SERIES[colourOf(i, p.name)]}"></b>${esc(p.name)} ${money(p.usd)}</span>`).join('')}</div>` : '<p class="d">Nothing is billed at this size.</p>';
-
-  const maxSev = Math.max(1, ...(['critical', 'high', 'medium', 'low'] as Severity[]).map(by));
-  const sev = (['critical', 'high', 'medium', 'low'] as Severity[]).map((s) => `<span>${LEVEL[s]}</span><span class="bar"><i style="width:${(by(s) / maxSev) * 100}%;background:${STATUS[s]}"></i></span><span class="n">${by(s)}</span>`).join('');
-  const topShare = (i: number) => (totals[last] > 0 && typical[last][i].usd ? (typical[last][i].usd! / totals[last]) * 100 : 0);
   const a = r.profile;
   const order = r.findings.slice(0, 8);
 
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cost and risk review: ${esc(projectName)}</title><style>${CSS}</style></head><body><div class="sheet">
+  // Cover: the bill at each size, set in type that grows with it.
+  const sizes = [30, 46, 72, 122].slice(-r.scales.length);
+  const ladder = hasBill
+    ? r.scales.map((n, k) => `<div><b style="font-size:${sizes[k] ?? 30}px">${money(totals[k])}</b><span>a month at ${count(n)} users</span></div>`).join('')
+    : `<div><b style="font-size:122px">${r.findings.length}</b><span>${r.findings.length === 1 ? 'issue' : 'issues'} found</span></div>`;
+  const issuesLine = !r.findings.length ? 'No issues found by these checks.'
+    : serious ? `${r.findings.length} ${r.findings.length === 1 ? 'issue' : 'issues'} found, ${serious} of them serious.`
+      : `${r.findings.length} ${r.findings.length === 1 ? 'issue' : 'issues'} found, none serious.`;
 
-<div class="top">
-  <div><div class="kind">Cost and risk review</div><h1>${esc(projectName)}</h1></div>
-  <div class="when">${esc(r.generated)}<br>${count(r.filesRead)} files read<br>Prices as of ${esc(r.pricesChecked)}</div>
-</div>
+  const sec = (title: string, note: string, body: string) => `<section class="sec"><div class="rule"></div><div class="rail"><h2>${title}</h2>${note}</div><div class="main">${body}</div></section>`;
 
-<p class="verdict">${costPart} ${riskPart}</p>
+  const short = sec('In short', '', `
+<p class="big">${hasBill ? `Running this costs about ${money(totals[0])} a month at ${count(r.scales[0])} users and ${money(totals[last])} at ${count(r.scales[last])}.${ranked[0] ? ` ${esc(ranked[0].name)} is ${Math.round((ranked[0].usd! / totals[last]) * 100)}% of that.` : ''}` : 'No paid services were recognised, so there is no bill to estimate.'}${r.cliffs[0] ? ` The free plans last until about ${count(r.cliffs[0].users)} users.` : ''}</p>
+${r.warnings.map((w) => `<p class="gap"><b>Not everything was read.</b> ${esc(w)}</p>`).join('')}
+<table class="levels">${LEVELS.map((s) => `<tr><td class="n">${by(s).length}</td><td class="l">${mark(s)}${LEVEL[s]}</td><td class="d">${by(s).length ? esc([...new Set(by(s).map((f) => f.title))].slice(0, 4).join('; ')) + (new Set(by(s).map((f) => f.title)).size > 4 ? '; and more' : '') : 'None'}</td></tr>`).join('')}</table>
+${serious ? '<p style="margin-top:10px">Fix the critical and high items before the system takes real users or real money.</p>' : ''}`);
 
-${hasBill ? `<div class="tiles" style="grid-template-columns:repeat(${r.scales.length},1fr)">
-${r.scales.map((n, k) => `<div class="tile${k === last ? ' last' : ''}"><div class="k">${count(n)} users</div><div class="v">${money(totals[k])}</div><div class="s">a month, $${(totals[k] / n).toFixed(totals[k] / n < 1 ? 3 : 2)} per user</div></div>`).join('\n')}
-</div>` : ''}
-
-<div class="duo">
-  <div><h3 class="cap">${hasBill ? `Where the money goes at ${count(r.scales[last])} users` : 'Bill'}</h3>${hasBill ? share : '<p class="d">No priced services found.</p>'}</div>
-  <div><h3 class="cap">Issues found: ${r.findings.length}</h3><div class="sev">${sev}</div>${worst ? `<p class="note">Most expensive exposure: about <b>${money(worst.drainPerHourUsd!)}</b> an hour if abused.</p>` : ''}</div>
-</div>
-
-${r.cliffs.length ? `<h3 class="cap" style="margin-top:24px">When the free plans run out</h3>${runway(r)}` : ''}
-
-${r.warnings.map((w) => `<div class="warn"><b>Not everything was read.</b> ${esc(w)}</div>`).join('')}
-
-<h2>Summary</h2>
-<p>${hasBill ? `The project uses ${r.services.length} paid ${r.services.length === 1 ? 'service' : 'services'}. Under typical use it costs about ${money(totals[0])} a month for ${count(r.scales[0])} active users and ${money(totals[last])} for ${count(r.scales[last])}.${ranked[0] ? ` At that size ${esc(ranked[0].name)} is the largest cost, at ${Math.round((ranked[0].usd! / totals[last]) * 100)}% of the bill.` : ''}` : 'No paid services were recognised in this project.'}${r.cliffs[0] ? ` The first free plan to run out is ${esc(r.cliffs[0].name)}, at about ${count(r.cliffs[0].users)} active users.` : ''}</p>
-<p>${r.findings.length ? `The review found ${r.findings.length} ${r.findings.length === 1 ? 'issue' : 'issues'}: ${by('critical')} critical, ${by('high')} high, ${by('medium')} medium and ${by('low')} low.${serious ? ' The critical and high items should be fixed before the system takes real users or real money.' : ''}` : 'The checks found no issues. They are pattern checks on the code, so this is not proof that the system is safe.'}</p>
-
-<h2>Services the system pays for</h2>
-${r.services.length ? `<table><tr><th>Service</th><th>Used for</th><th>How it was identified</th></tr>
-${r.services.map((s) => `<tr><td><b>${esc(s.service?.name ?? s.detected.id)}</b></td><td>${esc(USED_FOR[s.service?.category ?? ''] ?? '')}</td><td class="d">${s.detected.assumed ? 'Assumed: ' : ''}${esc(s.detected.evidence[0])}</td></tr>`).join('\n')}</table>` : '<p>None recognised.</p>'}
-
-${hasBill ? `<h2>Estimated monthly bill</h2>
-<p class="lead">Typical use, US dollars, by number of monthly active users. Each service is priced on the cheapest published plan that covers the usage.</p>
-<table><tr><th>Service</th>${r.scales.map((n) => `<th class="r">${count(n)}</th>`).join('')}</tr>
-${typical[0].map((svc, i) => `<tr><td>${esc(svc.name)}${topShare(i) >= 1 ? `<span class="mini" style="width:${Math.max(2, topShare(i))}%"></span>` : ''}</td>${r.scales.map((_, k) => `<td class="r">${money(typical[k][i].usd)}</td>`).join('')}</tr>`).join('\n')}
+  const billSec = !hasBill ? '' : sec('The bill', `<p>US dollars a month under typical use, by number of monthly active users.</p><p>Each service is priced on the cheapest published plan that covers the usage.</p>`, `
+<table><tr><th>Service</th>${r.scales.map((n) => `<th class="r">${count(n)} users</th>`).join('')}</tr>
+${typical[0].map((svc, i) => `<tr><td>${esc(svc.name)}</td>${r.scales.map((_, k) => `<td class="r">${money(typical[k][i].usd)}</td>`).join('')}</tr>`).join('\n')}
 <tr class="total"><td>Total a month</td>${totals.map((t) => `<td class="r">${money(t)}</td>`).join('')}</tr>
-<tr class="soft"><td>Light to heavy use</td>${r.scales.map((_, k) => `<td class="r">${money(sum(r.costs.light[k]))} to ${money(sum(r.costs.heavy[k]))}</td>`).join('')}</tr></table>
-<p class="note">The blue bar under each service is its share of the bill at ${count(r.scales[last])} users.</p>
-<table style="margin-top:16px"><tr><th style="width:18%">Service</th><th style="width:22%">Plan at ${short(r.scales[last])} users</th><th style="width:18%">Main cost</th><th>Remarks</th></tr>
-${typical[last].map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.plan ?? 'n/a')}</td><td>${c.top ? esc(sentence(metricName(c.top)).slice(0, -1)) : ''}</td><td class="d">${esc([c.note, r.services.find((s) => (s.service?.name ?? '') === c.name)?.service?.notes].filter((x): x is string => !!x).map(sentence).join(' '))}</td></tr>`).join('\n')}</table>` : ''}
+<tr class="soft"><td>Light to heavy use</td>${r.scales.map((_, k) => `<td class="r">${money(sum(r.costs.light[k]))} to ${money(sum(r.costs.heavy[k]))}</td>`).join('')}</tr>
+<tr class="soft"><td>Per user</td>${totals.map((t, k) => `<td class="r">$${(t / r.scales[k]).toFixed(t / r.scales[k] < 1 ? 3 : 2)}</td>`).join('')}</tr></table>
+${ranked.length ? `<h3>Where the money goes at ${count(r.scales[last])} users</h3>
+<div class="bars">${ranked.slice(0, 8).map((c) => `<span>${esc(c.name)}</span><span class="t"><i style="width:${Math.max(0.6, (c.usd! / ranked[0].usd!) * 100)}%"></i></span><span class="v">${money(c.usd)}</span><span class="p">${Math.round((c.usd! / totals[last]) * 100)}%</span>`).join('')}</div>` : ''}
+${r.cliffs.length ? `<h3>When the free plans run out</h3>${runway(r)}<p class="d">On most free plans the service stops or is paused at the limit. It does not start billing by itself.</p>` : ''}`);
 
-<h2>Who can run up the bill</h2>
-${bill.length ? `<p class="lead">Places where a paid service can be triggered by someone who should not be able to, or with no limit.</p>${bill.map((f) => card(f, num.get(f)!)).join('\n')}` : '<p class="clean">No exposure was found by these checks.</p>'}
+  const stack = !r.services.length ? '' : sec('What it pays for', '<p>The paid services found in the code, and the plan each needs at the largest size.</p>', `
+<table style="table-layout:fixed"><tr><th style="width:29%">Service</th><th style="width:13%">Used for</th><th style="width:17%">Plan at ${count(r.scales[last])}</th><th>Notes</th></tr>
+${r.services.map((s) => {
+    const c = typical[last]?.find((x) => x.id === s.detected.id);
+    const notes = [c?.top ? `Main cost: ${metricName(c.top)}` : '', c?.note ?? '', s.service?.notes ?? ''].filter(Boolean).map(sentence).join(' ');
+    return `<tr><td><b>${esc(s.service?.name ?? s.detected.id)}</b><div class="d">${s.detected.assumed ? 'Assumed: ' : ''}${esc(s.detected.evidence[0])}</div></td><td>${esc(USED_FOR[s.service?.category ?? ''] ?? '')}</td><td>${esc(c?.plan ?? 'Not priced')}</td><td class="d">${esc(notes)}</td></tr>`;
+  }).join('\n')}</table>`);
 
-<h2>Other issues in the system</h2>
-${system.length ? `<p class="lead">Problems that are common in applications built quickly with AI coding tools.</p>${system.map((f) => card(f, num.get(f)!)).join('\n')}` : '<p class="clean">None found by these checks.</p>'}
-
-${order.length ? `<h2>What to fix first</h2>
-<ol class="todo">${order.map((f) => `<li><div>${chip(f.severity)} <span class="d">${num.get(f)}</span><br><b>${esc(f.title)}.</b> ${esc(f.fix)}</div></li>`).join('\n')}</ol>
-${r.findings.length > order.length ? `<p class="note">The remaining ${r.findings.length - order.length} items follow in the order listed above.</p>` : ''}` : ''}
-
-<h2>Method, assumptions and limits</h2>
+  const billRisk = sec('Who can run up the bill', `<p>Places where a paid service can be triggered by someone who should not be able to, or with no limit.</p>${worst ? `<p>The figure under each level is the worst case per hour.</p>` : ''}`,
+    bill.length ? bill.map((f) => issue(f, num.get(f)!)).join('\n') : '<p class="none">No exposure was found by these checks.</p>');
+  const other = sec('Other issues', '<p>Problems common in applications built quickly with AI coding tools.</p>',
+    system.length ? system.map((f) => issue(f, num.get(f)!)).join('\n') : '<p class="none">None found by these checks.</p>');
+  const first = !order.length ? '' : sec('Fix first', '<p>In order of how much is at stake.</p>', `
+<ol class="first">${order.map((f) => `<li><div><b>${esc(f.title)}</b> <span class="d">${num.get(f)}, ${LEVEL[f.severity].toLowerCase()}</span><br>${esc(f.fix)}</div></li>`).join('\n')}</ol>
+${r.findings.length > order.length ? `<p class="d" style="margin-top:8px">The other ${r.findings.length - order.length} items follow in the order listed above.</p>` : ''}`);
+  const method = sec('How this was made', `<p>Stima ${esc(version)}</p>`, `
 <table class="kv">
-<tr><td>What was read</td><td>${count(r.filesRead)} source and configuration files (JavaScript, TypeScript, SQL). Environment files were read for variable names only; no secret value is stored or shown here.</td></tr>
-<tr><td>Typical user</td><td>${a.sessions} visits a month; ${a.pageViews} page views and ${a.apiCalls} backend calls per visit; ${a.aiCalls} AI requests per visit of ${count(a.tokensIn)} tokens in and ${count(a.tokensOut)} out; ${a.emails} emails and ${a.fileMbPerUser} MB of stored files a month.</td></tr>
-<tr><td>The bill</td><td>An order of magnitude, not a quote. It depends on how users behave; replace the typical-user figures with measured ones when you have them.</td></tr>
+<tr><td>What was read</td><td>${count(r.filesRead)} source and configuration files (JavaScript, TypeScript, SQL). Environment files were read for variable names only. No secret value is stored or shown here.</td></tr>
+<tr><td>A typical user</td><td>${a.sessions} visits a month. ${a.pageViews} page views and ${a.apiCalls} backend calls per visit. ${a.aiCalls} AI requests per visit of ${count(a.tokensIn)} tokens in and ${count(a.tokensOut)} out. ${a.emails} emails and ${a.fileMbPerUser} MB of stored files a month.</td></tr>
+<tr><td>The bill</td><td>An order of magnitude, not a quote. It depends on how users behave. Replace the typical-user figures with measured ones when you have them.</td></tr>
 <tr><td>The issues</td><td>Found by matching patterns in the code without running it. A listed issue may be protected in a way the checks do not recognise, and a real problem may be missed. This does not replace a security audit.</td></tr>
 </table>
-${priced.length ? `<table style="margin-top:14px"><tr><th>Price source</th><th>Page</th><th class="r">Read on</th></tr>
-${priced.map((s) => `<tr><td>${esc(s.service!.name)}</td><td class="path">${esc(s.service!.pricingUrl)}</td><td class="r">${esc(s.service!.checked)}</td></tr>`).join('\n')}</table>` : ''}
-<p class="note">Produced by vaglio ${esc(version)}.</p>
+${priced.length ? `<h3>Price sources</h3><table><tr><th>Service</th><th>Page</th><th class="r">Read on</th></tr>
+${priced.map((s) => `<tr><td>${esc(s.service!.name)}</td><td class="path">${esc(s.service!.pricingUrl)}</td><td class="r">${esc(s.service!.checked)}</td></tr>`).join('\n')}</table>` : ''}`);
 
-</div></body></html>
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cost and risk review: ${esc(projectName)}</title><style>${fontFaces()}${CSS}</style></head><body>
+
+<div class="cover">
+  <div class="row"><span>Cost and risk review</span><span>${esc(r.generated)}</span></div>
+  <h1>${esc(projectName)}</h1>
+  <div class="ladder">${ladder}</div>
+  <div class="foot">
+    <div class="q">${issuesLine}${worst ? ` The costliest gap could burn ${money(worst.drainPerHourUsd!)} an hour.` : ''}</div>
+    <div class="s">${count(r.filesRead)} files read.<br>${hasBill ? `Prices as published on ${esc(r.pricesChecked)}.<br>` : ''}Figures are estimates under typical use. See the last section for how they were made.</div>
+  </div>
+</div>
+
+<div class="body">
+${short}
+${billSec}
+${stack}
+${billRisk}
+${other}
+${first}
+${method}
+</div>
+</body></html>
 `;
 }

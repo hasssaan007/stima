@@ -8,7 +8,7 @@ import { renderHtml } from '../src/html.js';
 import { pickPlan, planCost } from '../src/cost.js';
 
 function project(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), 'vaglio-'));
+  const dir = mkdtempSync(join(tmpdir(), 'stima-'));
   for (const [rel, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, rel)), { recursive: true });
     writeFileSync(join(dir, rel), text);
@@ -155,7 +155,7 @@ test('a payment webhook with no signature check is critical, a verified one is c
 test('the review document carries every section and escapes what it prints', () => {
   const r = analyse(project({ 'package.json': JSON.stringify({ name: '<b>x</b>', dependencies: { next: '1', openai: '1' } }), 'app/api/chat/route.ts': CHAT }));
   const html = renderHtml(r, '<b>x</b>', '0.2.0');
-  for (const s of ['Summary', 'Services the system pays for', 'Estimated monthly bill', 'Who can run up the bill', 'Other issues in the system', 'Method, assumptions and limits']) assert.ok(html.includes(s), s);
+  for (const s of ['In short', 'What it pays for', 'The bill', 'Who can run up the bill', 'Other issues', 'How this was made']) assert.ok(html.includes(s), s);
   assert.ok(!html.includes('<b>x</b>'));
   assert.ok(html.includes('app/api/chat/route.ts:5'));
 });
