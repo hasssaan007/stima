@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { analyse, loadCatalog } from '../src/cli.js';
 import { renderHtml } from '../src/html.js';
+import { renderFixes } from '../src/report.js';
 import { pickPlan, planCost } from '../src/cost.js';
 
 function project(files: Record<string, string>): string {
@@ -158,4 +159,13 @@ test('the review document carries every section and escapes what it prints', () 
   for (const s of ['In short', 'What it pays for', 'The bill', 'Who can run up the bill', 'Other issues', 'How this was made']) assert.ok(html.includes(s), s);
   assert.ok(!html.includes('<b>x</b>'));
   assert.ok(html.includes('app/api/chat/route.ts:5'));
+});
+
+test('the fix list names every finding with its file and fix, most serious first', () => {
+  const r = analyse(project({ 'package.json': pkg(['next', 'openai']), 'app/api/chat/route.ts': CHAT }));
+  const md = renderFixes(r, 'demo');
+  assert.ok(md.startsWith('# Fixes for demo'));
+  for (const f of r.findings) { assert.ok(md.includes(f.title), f.title); assert.ok(md.includes(`${f.file}:${f.line}`)); assert.ok(md.includes(f.fix)); }
+  assert.ok(md.indexOf('(critical)') < md.indexOf('(low)'));
+  assert.ok(renderFixes({ ...r, findings: [] }, 'demo').includes('nothing to fix'));
 });

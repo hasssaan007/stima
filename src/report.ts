@@ -119,7 +119,7 @@ export function renderTerminal(r: Report, color: boolean): string {
   out.push(p.dim(`  ${hasAi ? `makes ${a.aiCalls} AI requests per visit (${count(a.tokensIn)} tokens in, ${count(a.tokensOut)} out), ` : ''}stores ${a.fileMbPerUser} MB of files and gets ${a.emails} emails a month.`));
   out.push(p.dim(`  Change any of these in stima.config.json. Prices were read from each provider's page on ${r.pricesChecked}.`));
   out.push(p.dim('  Estimates are rough by nature: read them as an order of magnitude, not a quote.'));
-  out.push('', p.dim('  For a document you can share, add  --report review.pdf  (or review.html).'));
+  out.push('', p.dim('  Next:  --report review.pdf  for a document to share,  --fix stima-fixes.md  for a task list to paste into your AI assistant.'));
   return out.join('\n') + '\n';
 }
 
@@ -146,4 +146,34 @@ export function renderMarkdown(r: Report): string {
     o.push('', `**Fix:** ${f.fix}`, '');
   }
   return o.join('\n') + '\n';
+}
+
+/** A task list a developer can paste into an AI coding assistant, or work through by hand. */
+export function renderFixes(r: Report, projectName: string): string {
+  if (!r.findings.length) return `# Fixes for ${projectName}\n\nStima found nothing to fix on ${r.generated}.\n`;
+  const items = r.findings.map((f, i) => {
+    const where = [`${f.file}:${f.line}`, ...(f.routes ?? []).filter((x) => x !== f.file)];
+    return `## ${i + 1}. ${f.title} (${f.severity})
+
+Where:
+${where.map((w) => `- ${w}`).join('\n')}
+
+Problem: ${f.detail}${f.caveat ? `\n\nNote: ${f.caveat}` : ''}
+
+Do: ${f.fix}
+`;
+  }).join('\n');
+  return `# Fixes for ${projectName}
+
+Paste this file into your AI coding assistant, or work through it yourself. It was written by Stima on ${r.generated}.
+
+Fix the ${r.findings.length} ${r.findings.length === 1 ? 'issue' : 'issues'} below in this project, most serious first. Follow these rules:
+
+- Read each file named before you change it. If the code is already protected in a way the note missed, say so and leave it alone.
+- Change only what the item needs. Do not restructure other code.
+- Use the login, rate-limit and validation tools the project already has before adding a new package.
+- Never print, log or move the value of a secret. If a key is written in source, move it to an environment variable and tell me to rotate it.
+- After each item, tell me what you changed and how I can check it.
+
+${items}`;
 }

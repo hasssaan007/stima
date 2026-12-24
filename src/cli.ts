@@ -12,7 +12,7 @@ import { detect } from './detect.js';
 import { findExposure } from './exposure.js';
 import { findSystemIssues } from './health.js';
 import { scan, stripJsonComments } from './files.js';
-import { renderMarkdown, renderTerminal, type Report } from './report.js';
+import { renderFixes, renderMarkdown, renderTerminal, type Report } from './report.js';
 import type { Service, Severity } from './types.js';
 
 const HELP = `stima - what will this app cost to run, and who can run up the bill?
@@ -25,6 +25,8 @@ Options:
   --report <file>          write a formal review document; the file name decides the
                            format: review.pdf or review.html
   --md <file>              also write a Markdown report
+  --fix <file>             write the fixes as a task list to paste into an AI coding
+                           assistant, for example --fix stima-fixes.md
   --fail-on <level>        exit 1 when a finding of this level or worse exists
                            (critical, high, medium, low)
   --no-color               plain text output
@@ -35,7 +37,7 @@ Config: put stima.config.json in the folder to change the assumptions, for examp
 `;
 
 const LEVELS: Severity[] = ['critical', 'high', 'medium', 'low'];
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 
 /** A Chromium-based browser that can print a page to PDF, if one is installed. */
 function findBrowser(): string | null {
@@ -50,10 +52,15 @@ function findBrowser(): string | null {
   return fixed.find((p) => existsSync(p)) ?? null;
 }
 
-/** Writes the review as HTML, or as PDF when the name ends in .pdf. Returns a message for the user. */
-export function writeReport(report: Report, dir: string, target: string): string {
+export function projectName(dir: string): string {
   let name = basename(dir);
   try { name = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name || name; } catch { /* folder name is fine */ }
+  return name;
+}
+
+/** Writes the review as HTML, or as PDF when the name ends in .pdf. Returns a message for the user. */
+export function writeReport(report: Report, dir: string, target: string): string {
+  const name = projectName(dir);
   const html = renderHtml(report, name, VERSION);
   const out = resolve(target);
   if (!/\.pdf$/i.test(out)) { writeFileSync(out, html); return `Review written to ${out}`; }
@@ -113,7 +120,7 @@ function main(): void {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      users: { type: 'string' }, json: { type: 'boolean' }, md: { type: 'string' }, report: { type: 'string' },
+      users: { type: 'string' }, json: { type: 'boolean' }, md: { type: 'string' }, report: { type: 'string' }, fix: { type: 'string' },
       'fail-on': { type: 'string' }, 'no-color': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     },
   });
@@ -140,7 +147,8 @@ function main(): void {
 
   const report = analyse(dir, cfg);
   if (values.md) writeFileSync(resolve(values.md), renderMarkdown(report));
-  const reportMsg = values.report ? writeReport(report, dir, values.report) : '';
+  let reportMsg = values.report ? writeReport(report, dir, values.report) : '';
+  if (values.fix) { writeFileSync(resolve(values.fix), renderFixes(report, projectName(dir))); reportMsg += `${reportMsg ? '\n' : ''}Fix list written to ${resolve(values.fix)}`; }
   if (values.json) process.stdout.write(JSON.stringify(report, null, 2) + '\n');
   else process.stdout.write(renderTerminal(report, !values['no-color'] && process.stdout.isTTY === true && !process.env.NO_COLOR));
   if (reportMsg) process.stderr.write(reportMsg + '\n');

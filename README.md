@@ -26,6 +26,7 @@ The pages above come from [`examples/recipe-box`](examples/recipe-box), a small 
 
 - [Quick start](#quick-start)
 - [What you get](#what-you-get)
+- [Let your AI assistant fix it](#let-your-ai-assistant-fix-it)
 - [Options](#options)
 - [What it finds](#what-it-finds)
 - [How the bill is estimated](#how-the-bill-is-estimated)
@@ -124,12 +125,27 @@ OTHER ISSUES IN THE APP
 
 The PDF is printed through Chrome or Edge if one is installed. If neither is found you get the HTML file, which prints to PDF from any browser. Set `STIMA_BROWSER` to the path of a browser to choose one yourself.
 
+## Let your AI assistant fix it
+
+Finding the problems is half the work. To hand the other half to the tool you already code with:
+
+```sh
+npx github:hasssaan007/stima . --fix stima-fixes.md
+```
+
+This writes one Markdown file that lists every issue, most serious first, with the file and line, what is wrong and what to do. It opens with rules for the assistant: read the file first, change only what the item needs, never print a secret, and say how to check each fix.
+
+Paste it into Cursor, Claude Code, Copilot or any other assistant, or open it and work through it yourself. Then run Stima again to see what is left.
+
+An example is in [`docs/sample-fixes.md`](docs/sample-fixes.md).
+
 ## Options
 
 | Option | What it does |
 |---|---|
 | `--report <file>` | Write the review document. The file name decides the format: `.pdf` or `.html` |
 | `--users 500,5000` | Choose the user counts to estimate. Default: `100,1000,10000,100000` |
+| `--fix <file>` | Write the fixes as a task list to paste into an AI coding assistant |
 | `--md <file>` | Also write a Markdown report |
 | `--json` | Print the full result as JSON, for scripts |
 | `--fail-on <level>` | Exit with code 1 when an issue of this level or worse exists: `critical`, `high`, `medium` or `low` |

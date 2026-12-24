@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 (2026-12-24)
+
+- `--fix <file>` writes the fixes as a task list to paste into an AI coding assistant.
+- Review document: larger cover figures, and issues with the same problem and fix are shown as one entry with a table.
+
 ## 0.3.0 (2026-12-24)
 
 First public release.
