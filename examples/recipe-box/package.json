@@ -1,0 +1,12 @@
+{
+  "name": "recipe-box",
+  "private": true,
+  "description": "A made-up app with deliberate gaps, used to show what Stima reports. Do not copy it.",
+  "dependencies": {
+    "next": "15.0.0",
+    "@supabase/supabase-js": "2.45.0",
+    "openai": "5.0.0",
+    "resend": "4.0.0",
+    "stripe": "17.0.0"
+  }
+}

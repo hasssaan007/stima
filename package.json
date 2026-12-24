@@ -1,15 +1,54 @@
 {
   "name": "stima",
   "version": "0.3.0",
-  "description": "An estimate and an appraisal of your app: what it will cost to run as users grow, who can run up the bill, and what else is wrong. Writes a review you can share.",
+  "description": "Reads your app's code and tells you what it will cost to run at scale, who can run up the bill, and what else is wrong. Writes a review as PDF.",
   "license": "MIT",
   "type": "module",
-  "bin": { "stima": "dist/src/cli.js" },
-  "files": ["dist", "data", "assets", "README.md", "LICENSE"],
-  "engines": { "node": ">=18" },
+  "bin": {
+    "stima": "dist/src/cli.js"
+  },
+  "files": [
+    "dist",
+    "data",
+    "assets",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "build": "tsc -p .",
-    "test": "tsc -p . && node --test dist/test/stima.test.js"
+    "test": "tsc -p . && node --test dist/test/stima.test.js",
+    "prepare": "tsc -p ."
   },
-  "devDependencies": { "typescript": "^5.6.0", "@types/node": "^22.0.0" }
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "@types/node": "^22.0.0"
+  },
+  "keywords": [
+    "cost",
+    "pricing",
+    "cloud-bill",
+    "security",
+    "scanner",
+    "vibe-coding",
+    "ai",
+    "supabase",
+    "vercel",
+    "openai",
+    "firebase",
+    "cli",
+    "audit",
+    "rate-limit"
+  ],
+  "author": "hasssaan007",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hasssaan007/stima.git"
+  },
+  "homepage": "https://github.com/hasssaan007/stima#readme",
+  "bugs": {
+    "url": "https://github.com/hasssaan007/stima/issues"
+  }
 }

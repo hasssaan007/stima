@@ -39,8 +39,15 @@ body { font-family: 'Instrument Sans', 'Segoe UI', Helvetica, Arial, sans-serif;
 .cover .row { display: flex; justify-content: space-between; font-size: 13px; color: #CBD3FF; }
 .cover h1 { font-family: 'Bricolage Grotesque', 'Segoe UI', Arial, sans-serif; font-weight: 700; font-size: 58px; line-height: 1; letter-spacing: -1.6px; margin: 30px 0 0; overflow-wrap: anywhere; }
 .ladder { margin-top: auto; }
-.ladder div { display: flex; align-items: baseline; gap: 14px; line-height: 1; border-top: 1px solid rgba(255,255,255,.28); padding: 12px 0 10px; }
-.ladder b { font-family: 'Bricolage Grotesque', 'Segoe UI', Arial, sans-serif; font-weight: 700; letter-spacing: -.03em; }
+.ladder div { border-top: 1px solid rgba(255,255,255,.28); padding: 9px 0 12px; }
+.ladder b { display: block; line-height: .92; white-space: nowrap; }
+.ladder span { display: block; margin-bottom: 6px; }
+.cover .row b { color: #fff; font-family: 'Bricolage Grotesque', 'Segoe UI', Arial, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: -.3px; margin-right: 12px; }
+.grp { margin: 10px 0 10px; }
+.grp td { padding: 7px 10px 7px 0; }
+.grp td.id { width: 30px; color: #555; }
+.grp td.c { font-family: 'Bricolage Grotesque', 'Segoe UI', Arial, sans-serif; font-weight: 700; font-size: 15px; }
+.ladder b { font-family: 'Bricolage Grotesque', 'Segoe UI', Arial, sans-serif; font-weight: 700; letter-spacing: -.035em; }
 .ladder span { font-size: 13px; color: #CBD3FF; }
 .cover .foot { margin-top: 22px; padding-top: 16px; border-top: 3px solid #fff; display: grid; grid-template-columns: 1fr 1fr; gap: 30px; font-size: 14px; line-height: 1.45; }
 .cover .foot .q { font-family: 'Bricolage Grotesque', 'Segoe UI', Arial, sans-serif; font-size: 21px; font-weight: 600; line-height: 1.25; letter-spacing: -.3px; }
@@ -106,6 +113,32 @@ function issue(f: Finding, id: string): string {
 <div><h4>${esc(f.title)}</h4><p class="path">${where.map(esc).join('<br>')}${esc(more)}</p><p>${esc(f.detail)}</p>${f.caveat ? `<p class="d">${esc(f.caveat)}</p>` : ''}<p class="fix"><b>Fix</b> ${esc(f.fix)}</p></div></div>`;
 }
 
+/** Findings that share a title and a fix, in the order they came. */
+function groups(list: Finding[]): Finding[][] {
+  const out: Finding[][] = [];
+  for (const f of list) {
+    const g = out.find((x) => x[0].title === f.title && x[0].fix === f.fix && x[0].severity === f.severity && (x[0].routes?.length ?? 0) <= 1 && (f.routes?.length ?? 0) <= 1);
+    if (g) g.push(f); else out.push([f]);
+  }
+  return out;
+}
+
+const span = (ids: string[]) => (ids.length > 1 ? `${ids[0]} to ${ids[ids.length - 1]}` : ids[0]);
+
+function issueGroup(g: Finding[], id: (f: Finding) => string): string {
+  if (g.length === 1) return issue(g[0], id(g[0]));
+  const split = (d: string) => { const i = d.indexOf(' Priced on '); return i < 0 ? [d, ''] : [d.slice(0, i), d.slice(i + 1)]; };
+  const common = split(g[0].detail)[0];
+  if (g.some((f) => split(f.detail)[0] !== common)) return g.map((f) => issue(f, id(f))).join('\n');
+  const top = Math.max(...g.map((f) => f.drainPerHourUsd ?? 0));
+  const f0 = g[0];
+  return `<div class="issue"><div class="who"><b>${mark(f0.severity)}${LEVEL[f0.severity]}</b><span class="id">${span(g.map(id))}</span>${top >= 1 ? `<div class="cost">${money(top)}</div><div class="cap">an hour at worst, if one script calls it ${DRAIN_RPS} times a second</div>` : ''}</div>
+<div><h4>${esc(f0.title)} <span style="font-weight:400;color:#555">in ${g.length} places</span></h4><p>${esc(common)}</p>
+<table class="grp"><tr><th></th><th>Where</th>${top >= 1 ? '<th class="r">Worst case an hour</th>' : ''}</tr>
+${g.map((f) => `<tr><td class="id">${id(f)}</td><td><span class="path">${esc(f.file)}:${f.line}</span>${split(f.detail)[1] ? `<div class="d">${esc(split(f.detail)[1])}</div>` : ''}</td>${top >= 1 ? `<td class="r c">${f.drainPerHourUsd ? money(f.drainPerHourUsd) : ''}</td>` : ''}</tr>`).join('\n')}</table>
+${f0.caveat ? `<p class="d">${esc(f0.caveat)}</p>` : ''}<p class="fix"><b>Fix</b> ${esc(f0.fix)}</p></div></div>`;
+}
+
 /** Log scale of active users with a marker where each free plan runs out. */
 function runway(r: Report): string {
   const W = 520, L = 6, R = 6, axisY = 76;
@@ -140,13 +173,15 @@ export function renderHtml(r: Report, projectName: string, version: string): str
   system.forEach((f, i) => num.set(f, `S${i + 1}`));
   const ranked = [...(typical[last] ?? [])].filter((c) => (c.usd ?? 0) > 0).sort((a, b) => b.usd! - a.usd!);
   const a = r.profile;
-  const order = r.findings.slice(0, 8);
+  const order = groups(r.findings).slice(0, 8);
 
   // Cover: the bill at each size, set in type that grows with it.
-  const sizes = [30, 46, 72, 122].slice(-r.scales.length);
+  const ems = (t: string) => [...t].reduce((w, ch) => w + (ch === ',' || ch === '.' ? 0.27 : 0.56), 0);
+  const top = Math.min(236, Math.floor(650 / ems(money(totals[last] ?? 0))));
+  const sizes = [0.17, 0.28, 0.5, 1].slice(-r.scales.length).map((k) => Math.max(26, Math.round(top * k)));
   const ladder = hasBill
-    ? r.scales.map((n, k) => `<div><b style="font-size:${sizes[k] ?? 30}px">${money(totals[k])}</b><span>a month at ${count(n)} users</span></div>`).join('')
-    : `<div><b style="font-size:122px">${r.findings.length}</b><span>${r.findings.length === 1 ? 'issue' : 'issues'} found</span></div>`;
+    ? r.scales.map((n, k) => `<div><span>A month at ${count(n)} users</span><b style="font-size:${sizes[k] ?? 30}px">${money(totals[k])}</b></div>`).join('')
+    : `<div><span>${r.findings.length === 1 ? 'Issue' : 'Issues'} found</span><b style="font-size:220px">${r.findings.length}</b></div>`;
   const issuesLine = !r.findings.length ? 'No issues found by these checks.'
     : serious ? `${r.findings.length} ${r.findings.length === 1 ? 'issue' : 'issues'} found, ${serious} of them serious.`
       : `${r.findings.length} ${r.findings.length === 1 ? 'issue' : 'issues'} found, none serious.`;
@@ -178,12 +213,12 @@ ${r.services.map((s) => {
   }).join('\n')}</table>`);
 
   const billRisk = sec('Who can run up the bill', `<p>Places where a paid service can be triggered by someone who should not be able to, or with no limit.</p>${worst ? `<p>The figure under each level is the worst case per hour.</p>` : ''}`,
-    bill.length ? bill.map((f) => issue(f, num.get(f)!)).join('\n') : '<p class="none">No exposure was found by these checks.</p>');
+    bill.length ? groups(bill).map((g) => issueGroup(g, (f) => num.get(f)!)).join('\n') : '<p class="none">No exposure was found by these checks.</p>');
   const other = sec('Other issues', '<p>Problems common in applications built quickly with AI coding tools.</p>',
-    system.length ? system.map((f) => issue(f, num.get(f)!)).join('\n') : '<p class="none">None found by these checks.</p>');
+    system.length ? groups(system).map((g) => issueGroup(g, (f) => num.get(f)!)).join('\n') : '<p class="none">None found by these checks.</p>');
   const first = !order.length ? '' : sec('Fix first', '<p>In order of how much is at stake.</p>', `
-<ol class="first">${order.map((f) => `<li><div><b>${esc(f.title)}</b> <span class="d">${num.get(f)}, ${LEVEL[f.severity].toLowerCase()}</span><br>${esc(f.fix)}</div></li>`).join('\n')}</ol>
-${r.findings.length > order.length ? `<p class="d" style="margin-top:8px">The other ${r.findings.length - order.length} items follow in the order listed above.</p>` : ''}`);
+<ol class="first">${order.map((g) => `<li><div><b>${esc(g[0].title)}</b> <span class="d">${span(g.map((f) => num.get(f)!))}, ${LEVEL[g[0].severity].toLowerCase()}</span><br>${esc(g[0].fix)}</div></li>`).join('\n')}</ol>
+${groups(r.findings).length > order.length ? `<p class="d" style="margin-top:8px">The other ${groups(r.findings).length - order.length} items follow in the order listed above.</p>` : ''}`);
   const method = sec('How this was made', `<p>Stima ${esc(version)}</p>`, `
 <table class="kv">
 <tr><td>What was read</td><td>${count(r.filesRead)} source and configuration files (JavaScript, TypeScript, SQL). Environment files were read for variable names only. No secret value is stored or shown here.</td></tr>
@@ -196,10 +231,10 @@ ${priced.map((s) => `<tr><td>${esc(s.service!.name)}</td><td class="path">${esc(
 
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cost and risk review: ${esc(projectName)}</title><style>${fontFaces()}${CSS}</style></head><body>
+<title>Cost and risk review: ${esc(projectName)}</title><style>${fontFaces()}${CSS}@page { @bottom-left { content: "Stima  /  ${projectName.replace(/[^\w .-]/g, '')}"; } }</style></head><body>
 
 <div class="cover">
-  <div class="row"><span>Cost and risk review</span><span>${esc(r.generated)}</span></div>
+  <div class="row"><span><b>Stima</b>Cost and risk review</span><span>${esc(r.generated)}</span></div>
   <h1>${esc(projectName)}</h1>
   <div class="ladder">${ladder}</div>
   <div class="foot">
