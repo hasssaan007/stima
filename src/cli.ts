@@ -11,6 +11,7 @@ import { PROFILES, estimate, freeTierCliff, type Intensity, type Profile } from 
 import { detect } from './detect.js';
 import { findExposure } from './exposure.js';
 import { findSystemIssues } from './health.js';
+import { findEnvIssues, writeEnvExample } from './env.js';
 import { scan, stripJsonComments } from './files.js';
 import { renderFixes, renderMarkdown, renderTerminal, type Report } from './report.js';
 import type { Service, Severity } from './types.js';
@@ -27,6 +28,9 @@ Options:
   --md <file>              also write a Markdown report
   --fix <file>             write the fixes as a task list to paste into an AI coding
                            assistant, for example --fix stima-fixes.md
+  --env-example <file>     write the environment variable names the code reads to an
+                           example file (names only, never values); an existing
+                           file is topped up, not replaced
   --fail-on <level>        exit 1 when a finding of this level or worse exists
                            (critical, high, medium, low)
   --no-color               plain text output
@@ -37,7 +41,7 @@ Config: put stima.config.json in the folder to change the assumptions, for examp
 `;
 
 const LEVELS: Severity[] = ['critical', 'high', 'medium', 'low'];
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 
 /** A Chromium-based browser that can print a page to PDF, if one is installed. */
 function findBrowser(): string | null {
@@ -109,7 +113,7 @@ export function analyse(dir: string, cfg: Config = {}): Report {
   return {
     dir, pricesChecked: catalog.checked, scales, costs, cliffs, warnings,
     services: det.services.map((d) => ({ detected: d, service: catalog.services.find((x) => x.id === d.id) })),
-    findings: [...findExposure(s, det, catalog.services), ...findSystemIssues(s, det)].sort((x, y) => LEVELS.indexOf(x.severity) - LEVELS.indexOf(y.severity)),
+    findings: [...findExposure(s, det, catalog.services), ...findSystemIssues(s, det), ...findEnvIssues(s)].sort((x, y) => LEVELS.indexOf(x.severity) - LEVELS.indexOf(y.severity)),
     generated: ((d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date()),
     filesRead: s.files.length,
     profile: { ...PROFILES.typical, ...cfg.profile },
@@ -120,7 +124,7 @@ function main(): void {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      users: { type: 'string' }, json: { type: 'boolean' }, md: { type: 'string' }, report: { type: 'string' }, fix: { type: 'string' },
+      users: { type: 'string' }, json: { type: 'boolean' }, md: { type: 'string' }, report: { type: 'string' }, fix: { type: 'string' }, 'env-example': { type: 'string' },
       'fail-on': { type: 'string' }, 'no-color': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     },
   });
@@ -149,6 +153,7 @@ function main(): void {
   if (values.md) writeFileSync(resolve(values.md), renderMarkdown(report));
   let reportMsg = values.report ? writeReport(report, dir, values.report) : '';
   if (values.fix) { writeFileSync(resolve(values.fix), renderFixes(report, projectName(dir))); reportMsg += `${reportMsg ? '\n' : ''}Fix list written to ${resolve(values.fix)}`; }
+  if (values['env-example']) reportMsg += `${reportMsg ? '\n' : ''}${writeEnvExample(scan(dir), resolve(values['env-example']))}`;
   if (values.json) process.stdout.write(JSON.stringify(report, null, 2) + '\n');
   else process.stdout.write(renderTerminal(report, !values['no-color'] && process.stdout.isTTY === true && !process.env.NO_COLOR));
   if (reportMsg) process.stderr.write(reportMsg + '\n');

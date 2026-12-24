@@ -29,6 +29,7 @@ node dist/src/cli.js examples/recipe-box --report review.pdf
 | `src/cost.ts` | The usage model and the plan arithmetic |
 | `src/exposure.ts` | Finds routes that can run up the bill |
 | `src/health.ts` | The wider issue checks |
+| `src/env.ts` | Environment variable checks and the example file writer |
 | `src/report.ts` | Terminal and Markdown output |
 | `src/html.ts` | The review document |
 | `test/stima.test.ts` | Tests |

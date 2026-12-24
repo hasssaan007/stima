@@ -1,6 +1,6 @@
 {
   "name": "stima",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Reads your app's code and tells you what it will cost to run at scale, who can run up the bill, and what else is wrong. Writes a review as PDF.",
   "license": "MIT",
   "type": "module",

@@ -27,6 +27,7 @@ The pages above come from [`examples/recipe-box`](examples/recipe-box), a small 
 - [Quick start](#quick-start)
 - [What you get](#what-you-get)
 - [Let your AI assistant fix it](#let-your-ai-assistant-fix-it)
+- [Never lose an environment variable again](#never-lose-an-environment-variable-again)
 - [Options](#options)
 - [What it finds](#what-it-finds)
 - [How the bill is estimated](#how-the-bill-is-estimated)
@@ -139,6 +140,35 @@ Paste it into Cursor, Claude Code, Copilot or any other assistant, or open it an
 
 An example is in [`docs/sample-fixes.md`](docs/sample-fixes.md).
 
+## Never lose an environment variable again
+
+"It works on my machine" very often means one environment variable was never set on the host, or was spelt differently in the code. Stima reads every name the code asks for (`process.env`, `import.meta.env`, `Deno.env.get`) and checks them against your environment files.
+
+It reports two things:
+
+- **A likely misspelling.** The code reads `STRIPE_SECRET`, the file has `STRIPE_SECRET_KEY`.
+- **Names that are written down nowhere.** No `.env.example` lists them, so a new deploy or a new teammate finds out one crash at a time.
+
+And it can write the file for you:
+
+```sh
+npx github:hasssaan007/stima . --env-example .env.example
+```
+
+```sh
+# Server only. Keep these secret.
+# used in app/api/chat/route.ts and 1 more place
+OPENAI_API_KEY=
+# used in app/api/invite/route.ts
+RESEND_API_KEY=
+
+# Public. These are shipped to the browser or the device, so never put a secret here.
+# used in lib/supabase.ts
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+```
+
+It writes names only, never values. If the file already exists, your lines are kept and only the missing names are added. Names that the runtime or the host sets by itself (`NODE_ENV`, `VERCEL_URL` and the like) are left out.
+
 ## Options
 
 | Option | What it does |
@@ -146,6 +176,7 @@ An example is in [`docs/sample-fixes.md`](docs/sample-fixes.md).
 | `--report <file>` | Write the review document. The file name decides the format: `.pdf` or `.html` |
 | `--users 500,5000` | Choose the user counts to estimate. Default: `100,1000,10000,100000` |
 | `--fix <file>` | Write the fixes as a task list to paste into an AI coding assistant |
+| `--env-example <file>` | Write the environment variable names the code reads to an example file. Names only, never values |
 | `--md <file>` | Also write a Markdown report |
 | `--json` | Print the full result as JSON, for scripts |
 | `--fail-on <level>` | Exit with code 1 when an issue of this level or worse exists: `critical`, `high`, `medium` or `low` |
@@ -184,7 +215,9 @@ Every issue has one of four levels. Each paid-call issue also carries a worst-ca
 | SQL built by joining text | High |
 | A public route that writes with admin database rights | Medium |
 | A leftover test or debug route | Medium |
+| Code that reads an environment variable under a different name than the environment file has | Medium |
 | Raw HTML with no sanitiser, fixed local addresses, no tests, no lock file | Low |
+| Environment variables that no example file lists | Low |
 
 ### How it decides a route is protected
 

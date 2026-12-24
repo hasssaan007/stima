@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { analyse, loadCatalog } from '../src/cli.js';
 import { renderHtml } from '../src/html.js';
+import { readEnv, writeEnvExample } from '../src/env.js';
+import { scan } from '../src/files.js';
 import { renderFixes } from '../src/report.js';
 import { pickPlan, planCost } from '../src/cost.js';
 
@@ -168,4 +170,37 @@ test('the fix list names every finding with its file and fix, most serious first
   for (const f of r.findings) { assert.ok(md.includes(f.title), f.title); assert.ok(md.includes(`${f.file}:${f.line}`)); assert.ok(md.includes(f.fix)); }
   assert.ok(md.indexOf('(critical)') < md.indexOf('(low)'));
   assert.ok(renderFixes({ ...r, findings: [] }, 'demo').includes('nothing to fix'));
+});
+
+test('a misspelt environment variable is reported, host-only and built-in names are not', () => {
+  const dir = project({
+    'package.json': pkg(['next']),
+    '.env': 'STRIPE_SECRET_KEY=sk_value_that_must_not_appear\nDATABASE_URL=postgres://x\n',
+    'lib/pay.ts': 'export const key = process.env.STRIPE_SECRET;\nexport const db = process.env.DATABASE_URL;\nexport const host = process.env.HOST_ONLY_TOKEN;\nexport const dev = process.env.NODE_ENV;\n',
+  });
+  const r = analyse(dir);
+  const off = r.findings.filter((f) => f.rule === 'env-mismatch');
+  assert.equal(off.length, 1);
+  assert.ok(off[0].title.includes('STRIPE_SECRET') && off[0].title.includes('STRIPE_SECRET_KEY'));
+  assert.ok(!JSON.stringify(r).includes('sk_value_that_must_not_appear'));
+  const names = readEnv(scan(dir)).map((v) => v.name);
+  assert.deepEqual(names, ['DATABASE_URL', 'HOST_ONLY_TOKEN', 'STRIPE_SECRET']);
+});
+
+test('the example environment file gets names only, and an existing file is topped up', () => {
+  const dir = project({
+    'package.json': pkg(['next']),
+    '.env': 'OPENAI_API_KEY=secret_value_1\n',
+    '.env.example': '# mine\nOPENAI_API_KEY=\n',
+    'app/a.ts': 'const a = process.env.OPENAI_API_KEY;\nconst b = process.env.NEXT_PUBLIC_SITE_URL ?? "x";\nconst { RESEND_API_KEY } = process.env;\n',
+  });
+  assert.equal(analyse(dir).findings.filter((f) => f.rule === 'env-undocumented').length, 1);
+  const target = join(dir, '.env.example');
+  writeEnvExample(scan(dir), target);
+  const text = readFileSync(target, 'utf8');
+  assert.ok(text.startsWith('# mine\nOPENAI_API_KEY=\n'));
+  assert.ok(text.includes('RESEND_API_KEY=\n') && text.includes('NEXT_PUBLIC_SITE_URL=\n'));
+  assert.equal(text.match(/OPENAI_API_KEY=/g)!.length, 1);
+  assert.ok(!text.includes('secret_value_1'));
+  assert.equal(analyse(dir).findings.filter((f) => f.rule === 'env-undocumented').length, 0);
 });

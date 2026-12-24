@@ -2,7 +2,7 @@
 
 Paste this file into your AI coding assistant, or work through it yourself. It was written by Stima on 2026-12-24.
 
-Fix the 7 issues below in this project, most serious first. Follow these rules:
+Fix the 8 issues below in this project, most serious first. Follow these rules:
 
 - Read each file named before you change it. If the code is already protected in a way the note missed, say so and leave it alone.
 - Change only what the item needs. Do not restructure other code.
@@ -72,3 +72,12 @@ Where:
 Problem: Without a lock file every install can pull different package versions, so the app you tested may not be the app you deploy.
 
 Do: Commit the lock file your package manager creates.
+
+## 8. No .env.example lists the 5 environment variables the app needs (low)
+
+Where:
+- lib/supabase.ts:3
+
+Problem: The code reads NEXT_PUBLIC_SUPABASE_ANON_KEY, NEXT_PUBLIC_SUPABASE_URL, OPENAI_API_KEY, RESEND_API_KEY, SUPABASE_SERVICE_ROLE_KEY. No example file lists them, so a new deploy or a new teammate finds out one crash at a time.
+
+Do: Run stima with --env-example .env.example to write the missing names. It writes names only, never values.

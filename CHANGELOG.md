@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 (2026-12-24)
+
+- Environment variable check: reports names the code reads that no example file lists, and likely misspellings between the code and the environment file.
+- `--env-example <file>` writes or tops up an example environment file with the names the code reads. Names only, never values.
+
 ## 0.4.0 (2026-12-24)
 
 - `--fix <file>` writes the fixes as a task list to paste into an AI coding assistant.
